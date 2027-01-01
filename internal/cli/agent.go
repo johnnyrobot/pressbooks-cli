@@ -184,6 +184,7 @@ func classifyAgentError(err error) agentErrorPayload {
 	switch {
 	case errors.Is(err, pressbooks.ErrBlocked):
 		payload.Code = "blocked_by_host"
+		payload.Retryable = true
 		payload.Suggestion = "This host is refusing this client right now, which can mean either a permanent block or temporary rate limiting from too many recent requests. Wait and retry before concluding the network is unavailable."
 	case errors.Is(err, pressbooks.ErrNoAPI):
 		payload.Code = "network_not_found"

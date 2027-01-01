@@ -115,19 +115,18 @@ func TestAgentWindowPaginates(t *testing.T) {
 	}
 }
 
-// TestClassifyAgentErrorTable pins one row per branch of classifyAgentError
-// (agent.go). Values recorded here are today's: blocked_by_host reports
-// Retryable: false today; WP-06 changes that one value.
-func TestClassifyAgentErrorTable(t *testing.T) {
-	cases := []struct {
-		name           string
-		err            error
-		code           string
-		retryable      bool
-		wantSuggestion bool
-	}{
+type classifyAgentErrorRow struct {
+	name           string
+	err            error
+	code           string
+	retryable      bool
+	wantSuggestion bool
+}
+
+func classifyAgentErrorRows() []classifyAgentErrorRow {
+	return []classifyAgentErrorRow{
 		{"agentInputError", &agentInputError{Code: "invalid_offset", Message: "offset must be zero or greater", Suggestion: "Use --offset 0 for the first result page."}, "invalid_offset", false, true},
-		{"ErrBlocked", fmt.Errorf("https://books.test/b/: %w", pressbooks.ErrBlocked), "blocked_by_host", false, true},
+		{"ErrBlocked", fmt.Errorf("https://books.test/b/: %w", pressbooks.ErrBlocked), "blocked_by_host", true, true},
 		{"ErrNoAPI", fmt.Errorf("https://books.test/b/: %w", pressbooks.ErrNoAPI), "network_not_found", false, true},
 		{"ErrBookNotFound", fmt.Errorf("book %s: %w", "https://books.test/b/", pressbooks.ErrBookNotFound), "book_not_found", false, true},
 		{"ErrPageNotFound", fmt.Errorf("page %d: %w", 7, pressbooks.ErrPageNotFound), "page_not_found", false, true},
@@ -144,7 +143,12 @@ func TestClassifyAgentErrorTable(t *testing.T) {
 		{"fileError", &os.PathError{Op: "open", Path: "/tmp/nope", Err: errors.New("permission denied")}, "file_error", false, true},
 		{"operationFailed", errors.New("something odd happened"), "operation_failed", false, false},
 	}
-	for _, tc := range cases {
+}
+
+// TestClassifyAgentErrorTable pins one row per branch of classifyAgentError
+// (agent.go).
+func TestClassifyAgentErrorTable(t *testing.T) {
+	for _, tc := range classifyAgentErrorRows() {
 		t.Run(tc.name, func(t *testing.T) {
 			got := classifyAgentError(tc.err)
 			if got.Code != tc.code {
@@ -155,6 +159,31 @@ func TestClassifyAgentErrorTable(t *testing.T) {
 			}
 			if tc.wantSuggestion && got.Suggestion == "" {
 				t.Errorf("Suggestion is empty, want one")
+			}
+		})
+	}
+}
+
+// TestClassifyAgentErrorMatchesSchema pins every code the WP-05 table
+// produces to the Retryable value currentAgentSchema() documents for that
+// code. The docdrift guards keep the schema honest about which codes exist;
+// this is the other half: emitted Retryable must agree with documented
+// Retryable, so an agent that retries on the documented value never retries
+// wrongly.
+func TestClassifyAgentErrorMatchesSchema(t *testing.T) {
+	documented := map[string]bool{}
+	for _, doc := range currentAgentSchema().ErrorCodes {
+		documented[doc.Code] = doc.Retryable
+	}
+	for _, tc := range classifyAgentErrorRows() {
+		t.Run(tc.name, func(t *testing.T) {
+			want, ok := documented[tc.code]
+			if !ok {
+				t.Fatalf("code %q is not documented in currentAgentSchema().ErrorCodes", tc.code)
+			}
+			got := classifyAgentError(tc.err)
+			if got.Retryable != want {
+				t.Errorf("code %q: emitted Retryable = %v, documented = %v", tc.code, got.Retryable, want)
 			}
 		})
 	}
