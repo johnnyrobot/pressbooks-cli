@@ -1,9 +1,10 @@
 package pressbooks
 
 import (
+	"cmp"
 	_ "embed"
 	"encoding/json"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -23,8 +24,8 @@ func loadNetworks() {
 		if err := json.Unmarshal(networksJSON, &networkList); err != nil {
 			panic("pressbooks: bundled networks.json is invalid: " + err.Error())
 		}
-		sort.SliceStable(networkList.Networks, func(i, j int) bool {
-			return networkList.Networks[i].Books > networkList.Networks[j].Books
+		slices.SortStableFunc(networkList.Networks, func(a, b Network) int {
+			return cmp.Compare(b.Books, a.Books)
 		})
 	})
 }

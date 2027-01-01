@@ -1,9 +1,10 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
 	"io"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/johnnyrobot/pressbooks-cli/internal/pressbooks"
@@ -205,7 +206,7 @@ func writeTOCFlat(w io.Writer, pages []pressbooks.Page) error {
 func sortedParts(toc pressbooks.TOC) []pressbooks.TOCPart {
 	parts := make([]pressbooks.TOCPart, len(toc.Parts))
 	copy(parts, toc.Parts)
-	sort.SliceStable(parts, func(i, j int) bool { return parts[i].MenuOrder < parts[j].MenuOrder })
+	slices.SortStableFunc(parts, func(a, b pressbooks.TOCPart) int { return cmp.Compare(a.MenuOrder, b.MenuOrder) })
 	return parts
 }
 

@@ -215,10 +215,8 @@ func probeHosts(ctx context.Context, c pressbooksClient, hosts []string) []hostP
 	sem := make(chan struct{}, doctorConcurrency)
 	limiter := newBackendLimiter()
 	var wg sync.WaitGroup
-	wg.Add(len(hosts))
 	for i, host := range hosts {
-		go func(i int, host string) {
-			defer wg.Done()
+		wg.Go(func() {
 			// Backend lock acquired before the doctorConcurrency semaphore,
 			// deliberately, matching sweepNetworks: waiting your turn on a
 			// shared backend must not itself consume one of only
@@ -234,7 +232,7 @@ func probeHosts(ctx context.Context, c pressbooksClient, hosts []string) []hostP
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			results[i] = probeHost(ctx, c, host)
-		}(i, host)
+		})
 	}
 	wg.Wait()
 	return results

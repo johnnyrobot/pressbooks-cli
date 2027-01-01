@@ -1,11 +1,12 @@
 package pressbooks
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -108,7 +109,7 @@ func FlattenPages(toc TOC) []Page {
 
 	parts := make([]TOCPart, len(toc.Parts))
 	copy(parts, toc.Parts)
-	sort.SliceStable(parts, func(i, j int) bool { return parts[i].MenuOrder < parts[j].MenuOrder })
+	slices.SortStableFunc(parts, func(a, b TOCPart) int { return cmp.Compare(a.MenuOrder, b.MenuOrder) })
 
 	for _, part := range parts {
 		if isExtractable(part.HasPostContent, part.Status) {

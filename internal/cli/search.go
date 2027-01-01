@@ -86,10 +86,8 @@ func sweepNetworks(ctx context.Context, c pressbooksClient, hosts []string, prog
 	// unsynchronized progress callback writing to a shared io.Writer (as
 	// every caller here does, straight to stderr) would be a data race.
 	var progressMu sync.Mutex
-	wg.Add(len(hosts))
 	for i, host := range hosts {
-		go func(i int, host string) {
-			defer wg.Done()
+		wg.Go(func() {
 			// The backend lock is acquired before the sweepConcurrency
 			// semaphore, deliberately: waiting your turn on a shared backend
 			// must not itself consume one of only sweepConcurrency global
@@ -112,7 +110,7 @@ func sweepNetworks(ctx context.Context, c pressbooksClient, hosts []string, prog
 				progress(host, current, total)
 			})
 			results[i] = outcome{books: catalog.Books, err: err}
-		}(i, host)
+		})
 	}
 	wg.Wait()
 

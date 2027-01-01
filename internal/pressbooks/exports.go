@@ -46,18 +46,16 @@ func (c *Client) ExportFormats(ctx context.Context, ref BookRef) ([]string, erro
 	sem := make(chan struct{}, perHostConcurrency)
 	var wg sync.WaitGroup
 	for i, kind := range ExportKinds {
-		wg.Add(1)
-		go func(index int, kind string) {
-			defer wg.Done()
+		wg.Go(func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			status, err := c.Head(ctx, ref.ExportURL(kind))
 			if err != nil {
-				probeErrs[index] = err
+				probeErrs[i] = err
 				return
 			}
-			available[index] = status == http.StatusOK
-		}(i, kind)
+			available[i] = status == http.StatusOK
+		})
 	}
 	wg.Wait()
 

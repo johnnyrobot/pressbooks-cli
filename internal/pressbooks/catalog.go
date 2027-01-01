@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -507,6 +507,6 @@ func SearchBooks(books []Book, query string) []Book {
 			out = append(out, b)
 		}
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Title < out[j].Title })
+	slices.SortStableFunc(out, func(a, b Book) int { return strings.Compare(a.Title, b.Title) })
 	return out
 }
