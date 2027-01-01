@@ -647,7 +647,7 @@ func TestCatalogContextCancellationStopsTheCrawl(t *testing.T) {
 	// after the assertion below), so the crawl can only ever resolve via the
 	// cancellation itself — there is no window where a response could win a
 	// race against it.
-	for i := 0; i < crawlConcurrency; i++ {
+	for range crawlConcurrency {
 		<-started
 	}
 	cancel()

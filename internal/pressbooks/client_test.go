@@ -250,7 +250,7 @@ func TestDownloadStreamsPastTheRequestTimeout(t *testing.T) {
 			t.Error("test server cannot flush")
 			return
 		}
-		for i := 0; i < chunks; i++ {
+		for range chunks {
 			_, _ = io.WriteString(w, "0123456789")
 			flusher.Flush()
 			time.Sleep(20 * time.Millisecond)

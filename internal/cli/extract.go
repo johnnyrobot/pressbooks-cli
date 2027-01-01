@@ -73,10 +73,7 @@ func compactExtractedPage(page pressbooks.ExtractedPage, startChar, maxChars int
 	if startChar > len(runes) {
 		return agentExtractedPage{}, &agentInputError{Code: "start_char_out_of_range", Message: fmt.Sprintf("start-char %d exceeds page length %d", startChar, len(runes)), Suggestion: "Use the total_chars value from the previous response."}
 	}
-	end := startChar + maxChars
-	if end > len(runes) {
-		end = len(runes)
-	}
+	end := min(startChar+maxChars, len(runes))
 	result := agentExtractedPage{
 		BookURL:    page.BookURL,
 		PageID:     page.PageID,

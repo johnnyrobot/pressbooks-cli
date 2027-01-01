@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/johnnyrobot/pressbooks-cli/internal/pressbooks"
@@ -47,12 +48,7 @@ var exportKindExt = map[string]string{
 var extractedKindExt = map[string]string{"text": ".txt", "json": ".json", "html": ".html"}
 
 func containsString(values []string, target string) bool {
-	for _, v := range values {
-		if v == target {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(values, target)
 }
 
 // downloadCmd downloads either a publisher-made export (pdf, epub, ...) or

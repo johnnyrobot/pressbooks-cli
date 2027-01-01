@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -79,7 +80,7 @@ func ParseBookRef(ref string) (BookRef, error) {
 	}
 
 	slug := ""
-	for _, segment := range strings.Split(strings.Trim(parsed.Path, "/"), "/") {
+	for segment := range strings.SplitSeq(strings.Trim(parsed.Path, "/"), "/") {
 		if segment == "" {
 			continue
 		}
@@ -122,9 +123,9 @@ func ParsePageRef(ref string) (int, string) {
 		}
 	}
 	segments := strings.Split(strings.Trim(raw, "/"), "/")
-	for i := len(segments) - 1; i >= 0; i-- {
-		if segments[i] != "" {
-			return 0, strings.ToLower(segments[i])
+	for _, segment := range slices.Backward(segments) {
+		if segment != "" {
+			return 0, strings.ToLower(segment)
 		}
 	}
 	return 0, ""
