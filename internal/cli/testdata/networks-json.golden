@@ -1,0 +1,142 @@
+[
+  {
+    "host": "ecampusontario.pressbooks.pub",
+    "name": "eCampusOntario Open Authoring Platform",
+    "books": 3078
+  },
+  {
+    "host": "pressbooks.online.ucf.edu",
+    "name": "University of Central Florida Pressbooks",
+    "books": 1939
+  },
+  {
+    "host": "pressbooks.bccampus.ca",
+    "name": "British Columbia/Yukon Open Authoring Platform",
+    "books": 862
+  },
+  {
+    "host": "uw.pressbooks.pub",
+    "name": "University of Washington Libraries",
+    "books": 372
+  },
+  {
+    "host": "boisestate.pressbooks.pub",
+    "name": "Boise State Pressbooks",
+    "books": 320
+  },
+  {
+    "host": "pressbooks.cuny.edu",
+    "name": "CUNY Pressbooks Network",
+    "books": 263
+  },
+  {
+    "host": "open.maricopa.edu",
+    "name": "Maricopa Open Digital Press",
+    "books": 257
+  },
+  {
+    "host": "uen.pressbooks.pub",
+    "name": "UEN Pressbooks Consortium",
+    "books": 243
+  },
+  {
+    "host": "pressbooks.library.torontomu.ca",
+    "name": "Toronto Metropolitan University Pressbooks",
+    "books": 215
+  },
+  {
+    "host": "opentextbc.ca",
+    "name": "BCcampus Open Publishing",
+    "books": 212
+  },
+  {
+    "host": "pressbooks.nebraska.edu",
+    "name": "University of Nebraska Pressbooks",
+    "books": 211
+  },
+  {
+    "host": "idaho.pressbooks.pub",
+    "name": "Idaho Open Press",
+    "books": 195
+  },
+  {
+    "host": "kpu.pressbooks.pub",
+    "name": "Kwantlen Polytechnic University Publishing",
+    "books": 188
+  },
+  {
+    "host": "open.lib.umn.edu",
+    "name": "University of Minnesota Libraries Publishing",
+    "books": 174
+  },
+  {
+    "host": "openoregon.pressbooks.pub",
+    "name": "Open Oregon Educational Resources",
+    "books": 174
+  },
+  {
+    "host": "ohiostate.pressbooks.pub",
+    "name": "The Ohio State University Pressbooks",
+    "books": 114
+  },
+  {
+    "host": "wsu.pressbooks.pub",
+    "name": "Open Text WSU",
+    "books": 104
+  },
+  {
+    "host": "louis.pressbooks.pub",
+    "name": "LOUIS Pressbooks",
+    "books": 103
+  },
+  {
+    "host": "milnepublishing.geneseo.edu",
+    "name": "Milne Publishing",
+    "books": 90
+  },
+  {
+    "host": "iastate.pressbooks.pub",
+    "name": "Iowa State University Open Books",
+    "books": 85
+  },
+  {
+    "host": "viva.pressbooks.pub",
+    "name": "VIVA Open Publishing",
+    "books": 80
+  },
+  {
+    "host": "pressbooks.usnh.edu",
+    "name": "University System of New Hampshire Pressbooks",
+    "books": 74
+  },
+  {
+    "host": "open.library.okstate.edu",
+    "name": "Open OKState",
+    "books": 63
+  },
+  {
+    "host": "pressbooks.lib.vt.edu",
+    "name": "Pressbooks at Virginia Tech",
+    "books": 46
+  },
+  {
+    "host": "oer.pressbooks.pub",
+    "name": "PressbooksOER",
+    "books": 43
+  },
+  {
+    "host": "rotel.pressbooks.pub",
+    "name": "Remixing Open Textbooks through an Equity Lens (ROTEL)",
+    "books": 38
+  },
+  {
+    "host": "ncstate.pressbooks.pub",
+    "name": "NC State University Libraries Sites",
+    "books": 34
+  },
+  {
+    "host": "odp.library.tamu.edu",
+    "name": "Texas A\u0026M University System Open Digital Publishing Sites",
+    "books": 24
+  }
+]

@@ -1,0 +1,14 @@
+Get one book's metadata, license, page count and export formats.
+
+Usage:
+  pressbooks-pp-cli info BOOK [flags]
+
+Flags:
+  -h, --help         help for info
+      --no-exports   Skip probing which publisher export formats this book offers
+
+Global Flags:
+      --agent              Use the compact, versioned agent JSON contract
+      --json               Output complete JSON
+      --no-cache           Ignore the cached catalog and fetch a fresh copy
+      --timeout duration   HTTP request timeout; for downloads this bounds the response headers, not the transfer (default 1m0s)

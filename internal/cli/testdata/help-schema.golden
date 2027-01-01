@@ -1,0 +1,16 @@
+Describe the compact agent command contract.
+
+Usage:
+  pressbooks-pp-cli schema [flags]
+
+Aliases:
+  schema, capabilities
+
+Flags:
+  -h, --help   help for schema
+
+Global Flags:
+      --agent              Use the compact, versioned agent JSON contract
+      --json               Output complete JSON
+      --no-cache           Ignore the cached catalog and fetch a fresh copy
+      --timeout duration   HTTP request timeout; for downloads this bounds the response headers, not the transfer (default 1m0s)

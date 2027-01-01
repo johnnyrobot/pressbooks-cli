@@ -1,0 +1,23 @@
+Extract a page or an entire textbook as text, JSON, or HTML.
+
+Usage:
+  pressbooks-pp-cli extract BOOK [flags]
+
+Flags:
+      --all              Extract every page in table-of-contents order
+      --delay int        Milliseconds to wait between page fetches during whole-book extraction (default 100)
+      --dir string       Write extracted pages to this directory as numbered files plus index.json
+      --format string    Output format: text, json, html (default "text")
+  -h, --help             help for extract
+      --include-html     Include raw content HTML in JSON output
+      --limit int        Agent page limit with --all (default 1, maximum 5)
+      --max-chars int    Agent text limit per page (default 12000, maximum 50000)
+      --offset int       Agent page offset with --all
+      --page string      Page id or slug; defaults to the first page unless --all is set
+      --start-char int   Agent text offset for continuation
+
+Global Flags:
+      --agent              Use the compact, versioned agent JSON contract
+      --json               Output complete JSON
+      --no-cache           Ignore the cached catalog and fetch a fresh copy
+      --timeout duration   HTTP request timeout; for downloads this bounds the response headers, not the transfer (default 1m0s)

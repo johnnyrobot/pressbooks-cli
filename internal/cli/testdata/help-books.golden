@@ -1,0 +1,16 @@
+List one Pressbooks network's books.
+
+Usage:
+  pressbooks-pp-cli books [flags]
+
+Flags:
+  -h, --help          help for books
+      --host string   Pressbooks host to list (required); any reachable Pressbooks host, not only a bundled one
+      --limit int     Agent result limit (default 10, maximum 100)
+      --offset int    Agent result offset
+
+Global Flags:
+      --agent              Use the compact, versioned agent JSON contract
+      --json               Output complete JSON
+      --no-cache           Ignore the cached catalog and fetch a fresh copy
+      --timeout duration   HTTP request timeout; for downloads this bounds the response headers, not the transfer (default 1m0s)
