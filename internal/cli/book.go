@@ -41,17 +41,6 @@ type agentBookDetails struct {
 	ExportFormats []string `json:"export_formats,omitempty"`
 }
 
-// agentPageSummary is one page in a toc response.
-type agentPageSummary struct {
-	ID        int    `json:"id"`
-	Type      string `json:"type"`
-	Title     string `json:"title"`
-	Slug      string `json:"slug"`
-	URL       string `json:"url"`
-	PartTitle string `json:"part_title,omitempty"`
-	WordCount int    `json:"word_count"`
-}
-
 func summarizeBookDetails(book pressbooks.Book, ref pressbooks.BookRef, pageCount int, exportFormats []string) agentBookDetails {
 	return agentBookDetails{
 		URL:           ref.URL,
@@ -66,22 +55,6 @@ func summarizeBookDetails(book pressbooks.Book, ref pressbooks.BookRef, pageCoun
 		PageCount:     pageCount,
 		ExportFormats: exportFormats,
 	}
-}
-
-func summarizePages(pages []pressbooks.Page) []agentPageSummary {
-	out := make([]agentPageSummary, 0, len(pages))
-	for _, p := range pages {
-		out = append(out, agentPageSummary{
-			ID:        p.ID,
-			Type:      p.Type,
-			Title:     p.Title,
-			Slug:      p.Slug,
-			URL:       p.URL,
-			PartTitle: p.PartTitle,
-			WordCount: p.WordCount,
-		})
-	}
-	return out
 }
 
 // resolveBookRef parses a book reference and reports a book_not_found-style
@@ -188,7 +161,11 @@ func tocCmd(f *flags) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				return writeAgentSuccess(cmd.OutOrStdout(), "toc", summarizePages(pages[start:end]), &meta)
+				pageSlice := pages[start:end]
+				if pageSlice == nil {
+					pageSlice = []pressbooks.Page{}
+				}
+				return writeAgentSuccess(cmd.OutOrStdout(), "toc", pageSlice, &meta)
 			}
 			if f.asJSON {
 				return pressbooks.WriteJSON(cmd.OutOrStdout(), pages)
