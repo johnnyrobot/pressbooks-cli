@@ -22,24 +22,13 @@ func IsExportKind(kind string) bool {
 }
 
 // ExportFormats reports which formats a book actually offers, probed
-// concurrently with HEAD — bounded by perHostConcurrency (backend.go), the
-// same per-host ceiling the catalog crawl obeys, rather than firing all of
-// ExportKinds at once — so the answer costs no transferred bytes and a few
-// round trips' worth of wall-clock time rather than one long one. A format
-// the book offers answers 200; one it does not answers 500 — that is the
-// whole availability signal for a healthy host, verified against a live
-// book, and a bare non-200 status with no transport-level error is still
-// treated as "not offered" rather than failing the call.
-//
+// concurrently with HEAD and bounded by perHostConcurrency — so the answer
+// costs no transferred bytes and a few round trips' worth of wall-clock time
+// rather than one long one. A format the book offers answers 200; one it does
+// not answers 500 — that is the whole availability signal for a healthy host.
 // A probe that errors outright (a transport failure, or Head's own 403 ->
-// ErrBlocked) is different: it says nothing about whether the book offers
-// that format, only that this probe could not ask. When every probe errors
-// this way, the empty result is not a fact about the book — it is this
-// call's failure to reach it — so the error is returned instead of an empty
-// list. Returning "no formats, no error" here once meant downloadExport
-// could report a rate-limited or blocked host as "this book offers: none"
-// with retryable:false: a false claim about the book, and wrong advice for a
-// purely transient condition.
+// ErrBlocked) says nothing about whether the book offers that format; when
+// every probe errors this way, the error is returned instead of an empty list.
 func (c *Client) ExportFormats(ctx context.Context, ref BookRef) ([]string, error) {
 	available := make([]bool, len(ExportKinds))
 	probeErrs := make([]error, len(ExportKinds))

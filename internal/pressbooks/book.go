@@ -11,15 +11,10 @@ import (
 	"strings"
 )
 
-// wrapBookNotFound turns a plain 404 (one that reached neither ErrNoAPI's
-// "rest_no_route" check nor ErrBlocked's challenge-page check) into
-// ErrBookNotFound. A book's own API endpoints 404 this way when its slug
-// does not exist on the host at all, and the host is then free to answer
-// with whatever 404 page it likes — including a full HTML page, and
-// including one whose own wording happens to say "page not found" for what
-// is actually a missing book. Matching on the status code here, rather than
-// on that wording, is what keeps this classification from depending on a
-// remote host's copy.
+// wrapBookNotFound turns a plain 404 into ErrBookNotFound. Matching on the
+// status code rather than the body's wording keeps this classification from
+// depending on a remote host's own 404 page — which may say "page not found"
+// for what is actually a missing book.
 func wrapBookNotFound(err error, ref BookRef) error {
 	var statusErr StatusError
 	if errors.As(err, &statusErr) && statusErr.Status == http.StatusNotFound {
@@ -42,12 +37,8 @@ func (c *Client) BookMetadata(ctx context.Context, ref BookRef) (Book, error) {
 
 // TOC fetches a book's table of contents: front matter and back matter as
 // flat lists, and parts each carrying their own chapters. Titles are cleaned
-// through CleanHTMLTitle, not decodeProse: a TOC title can carry real markup
-// (WordPress allows emphasis in a post title), and this is the one and only
-// place a page or part title is decoded — every TOCItem.Title a caller sees
-// from here on, including the Page.Title ExtractPage later receives, is
-// already both entity-decoded and markup-stripped, so nothing downstream may
-// decode it again.
+// through CleanHTMLTitle, not decodeProse: this is the one and only place a
+// page or part title is decoded, so nothing downstream may decode it again.
 func (c *Client) TOC(ctx context.Context, ref BookRef) (TOC, error) {
 	var toc TOC
 	if _, err := c.GetJSON(ctx, ref.APIBase()+"/toc", &toc); err != nil {
