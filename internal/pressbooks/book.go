@@ -97,15 +97,7 @@ func pageFromItem(item TOCItem, pageType, partTitle string) Page {
 // part that carries its own content is itself a page, of type "parts"; its
 // chapters, if any, are still walked and typed "chapters" regardless of
 // whether the part itself qualified.
-//
-// ref is unused today: every TOCItem.Link the API returns is already a
-// complete, absolute URL (the same shape the catalog crawl consumes in
-// wireBook.book), so there is no relative link to resolve against the book's
-// own URL. It stays part of the signature — matching what a caller building
-// against this book's identity would expect to pass — so a future host that
-// omits Link does not require a breaking signature change to fix.
-func FlattenPages(toc TOC, ref BookRef) []Page {
-	_ = ref
+func FlattenPages(toc TOC) []Page {
 	var pages []Page
 
 	for _, item := range toc.FrontMatter {

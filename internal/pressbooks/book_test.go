@@ -71,7 +71,7 @@ func TestTOCDecodesEntityEncodedTitles(t *testing.T) {
 	if toc.FrontMatter[0].Title != "Introduction & Scope" {
 		t.Fatalf("front matter title was not entity-decoded: %q", toc.FrontMatter[0].Title)
 	}
-	pages := FlattenPages(toc, ref)
+	pages := FlattenPages(toc)
 	wantIDs := []int{4, 5}
 	if len(pages) != len(wantIDs) {
 		t.Fatalf("got %d pages, want %d: %#v", len(pages), len(wantIDs), pages)
@@ -199,11 +199,7 @@ func sampleTOC() TOC {
 }
 
 func TestFlattenPagesKeepsReadingOrderAndSkipsEmptyNodes(t *testing.T) {
-	ref, err := ParseBookRef("https://books.test/b/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	pages := FlattenPages(sampleTOC(), ref)
+	pages := FlattenPages(sampleTOC())
 
 	wantIDs := []int{4, 5, 288, 90}
 	if len(pages) != len(wantIDs) {
@@ -229,14 +225,13 @@ func TestFlattenPagesKeepsReadingOrderAndSkipsEmptyNodes(t *testing.T) {
 // uses that status for content published to the web export but withheld from
 // other exports, and it still has real post content worth reading.
 func TestFlattenPagesKeepsWebOnlyStatus(t *testing.T) {
-	ref, _ := ParseBookRef("https://books.test/b/")
 	toc := TOC{
 		FrontMatter: []TOCItem{
 			{ID: 10, Title: "Preface", Slug: "preface", Status: "web-only", HasPostContent: true,
 				Link: "https://books.test/b/front-matter/preface/"},
 		},
 	}
-	pages := FlattenPages(toc, ref)
+	pages := FlattenPages(toc)
 	if len(pages) != 1 || pages[0].ID != 10 {
 		t.Fatalf("web-only page with post content should be extractable: %#v", pages)
 	}
@@ -247,7 +242,6 @@ func TestFlattenPagesKeepsWebOnlyStatus(t *testing.T) {
 // membership would pass even if a later change scrambled the order, so this
 // asserts the exact sequence against parts given out of MenuOrder order.
 func TestFlattenPagesOrdersPartsByMenuOrder(t *testing.T) {
-	ref, _ := ParseBookRef("https://books.test/b/")
 	toc := TOC{
 		Parts: []TOCPart{
 			{ID: 2, Title: "Second Part", Slug: "second", Status: "publish", HasPostContent: true, MenuOrder: 20,
@@ -256,7 +250,7 @@ func TestFlattenPagesOrdersPartsByMenuOrder(t *testing.T) {
 				Link: "https://books.test/b/part/first/"},
 		},
 	}
-	pages := FlattenPages(toc, ref)
+	pages := FlattenPages(toc)
 	wantIDs := []int{1, 2}
 	if len(pages) != len(wantIDs) {
 		t.Fatalf("got %d pages, want %d: %#v", len(pages), len(wantIDs), pages)
@@ -269,8 +263,7 @@ func TestFlattenPagesOrdersPartsByMenuOrder(t *testing.T) {
 }
 
 func TestFindPageAcceptsIDsAndSlugs(t *testing.T) {
-	ref, _ := ParseBookRef("https://books.test/b/")
-	pages := FlattenPages(sampleTOC(), ref)
+	pages := FlattenPages(sampleTOC())
 
 	for _, in := range []string{"5", "chapter-1", "chapter/chapter-1", "https://books.test/b/chapter/chapter-1/"} {
 		got, ok := FindPage(pages, in)

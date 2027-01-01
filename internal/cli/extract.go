@@ -356,7 +356,7 @@ func extractCmd(f *flags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			pages := pressbooks.FlattenPages(toc, ref)
+			pages := pressbooks.FlattenPages(toc)
 			var meta *agentMeta
 			switch {
 			case all && dir != "":

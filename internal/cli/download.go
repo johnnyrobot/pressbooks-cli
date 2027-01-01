@@ -227,7 +227,7 @@ func downloadExtracted(ctx context.Context, c pressbooksClient, ref pressbooks.B
 	if err != nil {
 		return 0, "", err
 	}
-	pages := pressbooks.FlattenPages(toc, ref)
+	pages := pressbooks.FlattenPages(toc)
 	if len(pages) == 0 {
 		return 0, "", fmt.Errorf("%q has no extractable pages", book.Title)
 	}

@@ -46,7 +46,7 @@ func TestLiveBookTOCAndPage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("live TOC: %v", err)
 	}
-	pages := FlattenPages(toc, ref)
+	pages := FlattenPages(toc)
 	if len(pages) < 5 {
 		t.Fatalf("got %d extractable pages, want at least 5", len(pages))
 	}

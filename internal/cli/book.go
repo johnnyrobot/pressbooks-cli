@@ -126,7 +126,7 @@ func infoCmd(f *flags) *cobra.Command {
 					return err
 				}
 			}
-			pages := pressbooks.FlattenPages(toc, ref)
+			pages := pressbooks.FlattenPages(toc)
 			details := summarizeBookDetails(book, ref, len(pages), exportFormats)
 			if f.agent {
 				return writeAgentSuccess(cmd.OutOrStdout(), "info", details, nil)
@@ -182,7 +182,7 @@ func tocCmd(f *flags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			pages := pressbooks.FlattenPages(toc, ref)
+			pages := pressbooks.FlattenPages(toc)
 			if f.agent {
 				start, end, meta, err := agentWindow(len(pages), offset, limit, 20, 100)
 				if err != nil {
