@@ -1,24 +1,20 @@
 package pressbooks
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 )
 
-// wrapBookNotFound turns a plain 404 (one that reached neither ErrNoAPI's
-// "rest_no_route" check nor ErrBlocked's challenge-page check) into
-// ErrBookNotFound. A book's own API endpoints 404 this way when its slug
-// does not exist on the host at all, and the host is then free to answer
-// with whatever 404 page it likes — including a full HTML page, and
-// including one whose own wording happens to say "page not found" for what
-// is actually a missing book. Matching on the status code here, rather than
-// on that wording, is what keeps this classification from depending on a
-// remote host's copy.
+// wrapBookNotFound turns a plain 404 into ErrBookNotFound. Matching on the
+// status code rather than the body's wording keeps this classification from
+// depending on a remote host's own 404 page — which may say "page not found"
+// for what is actually a missing book.
 func wrapBookNotFound(err error, ref BookRef) error {
 	var statusErr StatusError
 	if errors.As(err, &statusErr) && statusErr.Status == http.StatusNotFound {
@@ -41,12 +37,8 @@ func (c *Client) BookMetadata(ctx context.Context, ref BookRef) (Book, error) {
 
 // TOC fetches a book's table of contents: front matter and back matter as
 // flat lists, and parts each carrying their own chapters. Titles are cleaned
-// through CleanHTMLTitle, not decodeProse: a TOC title can carry real markup
-// (WordPress allows emphasis in a post title), and this is the one and only
-// place a page or part title is decoded — every TOCItem.Title a caller sees
-// from here on, including the Page.Title ExtractPage later receives, is
-// already both entity-decoded and markup-stripped, so nothing downstream may
-// decode it again.
+// through CleanHTMLTitle, not decodeProse: this is the one and only place a
+// page or part title is decoded, so nothing downstream may decode it again.
 func (c *Client) TOC(ctx context.Context, ref BookRef) (TOC, error) {
 	var toc TOC
 	if _, err := c.GetJSON(ctx, ref.APIBase()+"/toc", &toc); err != nil {
@@ -97,15 +89,7 @@ func pageFromItem(item TOCItem, pageType, partTitle string) Page {
 // part that carries its own content is itself a page, of type "parts"; its
 // chapters, if any, are still walked and typed "chapters" regardless of
 // whether the part itself qualified.
-//
-// ref is unused today: every TOCItem.Link the API returns is already a
-// complete, absolute URL (the same shape the catalog crawl consumes in
-// wireBook.book), so there is no relative link to resolve against the book's
-// own URL. It stays part of the signature — matching what a caller building
-// against this book's identity would expect to pass — so a future host that
-// omits Link does not require a breaking signature change to fix.
-func FlattenPages(toc TOC, ref BookRef) []Page {
-	_ = ref
+func FlattenPages(toc TOC) []Page {
 	var pages []Page
 
 	for _, item := range toc.FrontMatter {
@@ -116,7 +100,7 @@ func FlattenPages(toc TOC, ref BookRef) []Page {
 
 	parts := make([]TOCPart, len(toc.Parts))
 	copy(parts, toc.Parts)
-	sort.SliceStable(parts, func(i, j int) bool { return parts[i].MenuOrder < parts[j].MenuOrder })
+	slices.SortStableFunc(parts, func(a, b TOCPart) int { return cmp.Compare(a.MenuOrder, b.MenuOrder) })
 
 	for _, part := range parts {
 		if isExtractable(part.HasPostContent, part.Status) {

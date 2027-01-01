@@ -1,9 +1,10 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
 	"io"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/johnnyrobot/pressbooks-cli/internal/pressbooks"
@@ -31,25 +32,13 @@ type agentBookDetails struct {
 	Language      string       `json:"language,omitempty"`
 	CopyrightYear string       `json:"copyright_year,omitempty"`
 	License       agentLicense `json:"license"`
-	// WordCount is omitempty: the book metadata endpoint this command reads
-	// genuinely omits wordCount (the network listing endpoint search and
-	// books read carries it; this one does not), so a zero here would assert
-	// "no words" as a fact about the book rather than admit the field was
-	// never returned.
+	// WordCount is omitempty: the metadata endpoint genuinely omits wordCount
+	// (the network listing endpoint search and books read carries it), so a
+	// zero here would assert "no words" rather than admit the field was never
+	// returned.
 	WordCount     int      `json:"word_count,omitempty"`
 	PageCount     int      `json:"page_count"`
 	ExportFormats []string `json:"export_formats,omitempty"`
-}
-
-// agentPageSummary is one page in a toc response.
-type agentPageSummary struct {
-	ID        int    `json:"id"`
-	Type      string `json:"type"`
-	Title     string `json:"title"`
-	Slug      string `json:"slug"`
-	URL       string `json:"url"`
-	PartTitle string `json:"part_title,omitempty"`
-	WordCount int    `json:"word_count"`
 }
 
 func summarizeBookDetails(book pressbooks.Book, ref pressbooks.BookRef, pageCount int, exportFormats []string) agentBookDetails {
@@ -68,22 +57,6 @@ func summarizeBookDetails(book pressbooks.Book, ref pressbooks.BookRef, pageCoun
 	}
 }
 
-func summarizePages(pages []pressbooks.Page) []agentPageSummary {
-	out := make([]agentPageSummary, 0, len(pages))
-	for _, p := range pages {
-		out = append(out, agentPageSummary{
-			ID:        p.ID,
-			Type:      p.Type,
-			Title:     p.Title,
-			Slug:      p.Slug,
-			URL:       p.URL,
-			PartTitle: p.PartTitle,
-			WordCount: p.WordCount,
-		})
-	}
-	return out
-}
-
 // resolveBookRef parses a book reference and reports a book_not_found-style
 // error, rather than a raw parse error, when the reference is unusable —
 // consistent with how a failed metadata or TOC fetch is classified below.
@@ -97,8 +70,7 @@ func resolveBookRef(raw string) (pressbooks.BookRef, error) {
 
 // infoCmd shows one book's metadata, license, page count and available
 // export formats. --no-exports skips the export probe (one round trip of
-// eight concurrent HEAD requests) for a caller that only wants metadata and
-// would rather not pay for it.
+// eight concurrent HEAD requests) for a caller that only wants metadata.
 func infoCmd(f *flags) *cobra.Command {
 	var noExports bool
 	cmd := &cobra.Command{
@@ -126,7 +98,7 @@ func infoCmd(f *flags) *cobra.Command {
 					return err
 				}
 			}
-			pages := pressbooks.FlattenPages(toc, ref)
+			pages := pressbooks.FlattenPages(toc)
 			details := summarizeBookDetails(book, ref, len(pages), exportFormats)
 			if f.agent {
 				return writeAgentSuccess(cmd.OutOrStdout(), "info", details, nil)
@@ -182,13 +154,17 @@ func tocCmd(f *flags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			pages := pressbooks.FlattenPages(toc, ref)
+			pages := pressbooks.FlattenPages(toc)
 			if f.agent {
 				start, end, meta, err := agentWindow(len(pages), offset, limit, 20, 100)
 				if err != nil {
 					return err
 				}
-				return writeAgentSuccess(cmd.OutOrStdout(), "toc", summarizePages(pages[start:end]), &meta)
+				pageSlice := pages[start:end]
+				if pageSlice == nil {
+					pageSlice = []pressbooks.Page{}
+				}
+				return writeAgentSuccess(cmd.OutOrStdout(), "toc", pageSlice, &meta)
 			}
 			if f.asJSON {
 				return pressbooks.WriteJSON(cmd.OutOrStdout(), pages)
@@ -228,20 +204,17 @@ func writeTOCFlat(w io.Writer, pages []pressbooks.Page) error {
 func sortedParts(toc pressbooks.TOC) []pressbooks.TOCPart {
 	parts := make([]pressbooks.TOCPart, len(toc.Parts))
 	copy(parts, toc.Parts)
-	sort.SliceStable(parts, func(i, j int) bool { return parts[i].MenuOrder < parts[j].MenuOrder })
+	slices.SortStableFunc(parts, func(a, b pressbooks.TOCPart) int { return cmp.Compare(a.MenuOrder, b.MenuOrder) })
 	return parts
 }
 
 // writeTOCHierarchy prints the book's actual structure — front matter, then
-// each part with its chapters indented beneath it, then back matter —
-// rather than the flattened, extractable-only list --flat prints. This is
-// the only way a container part (one with chapters but no content of its
-// own) is ever visible in toc's output: FlattenPages drops it entirely,
-// which is correct for extraction but would hide the book's organization
-// from a human reading the default output. Every node is printed regardless
-// of HasPostContent or Status; a non-extractable node (a container part, a
-// draft, a generated back-matter entry) is printed the same as any other,
-// since telling the two apart is exactly what this view is for.
+// each part with its chapters indented beneath it, then back matter — rather
+// than the flattened, extractable-only list --flat prints. This is the only
+// way a container part (one with chapters but no content of its own) is
+// ever visible: FlattenPages drops it entirely, which is correct for
+// extraction but would hide the book's organization. Every node is printed
+// regardless of HasPostContent or Status.
 func writeTOCHierarchy(w io.Writer, toc pressbooks.TOC) error {
 	line := func(id int, kind, slug, title string) error {
 		_, err := fmt.Fprintf(w, "%d\t%s\t%s\t%s\n", id, kind, slug, title)

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -14,27 +14,18 @@ import (
 )
 
 // errSkippedAfterEarlierFailure marks a page a crawl never attempted because
-// a lower-numbered page in the same crawl had already failed. The
-// longest-complete-prefix rule can never keep a page past that point
-// regardless of what this one would have returned, so it is skipped rather
-// than spending a request whose result could never be used.
+// a lower-numbered page in the same crawl already failed: the longest
+// complete prefix can never keep a page past that point, so the request is
+// not spent.
 var errSkippedAfterEarlierFailure = errors.New("skipped: an earlier page in this crawl already failed")
 
 // ErrPartialCatalog marks a Catalog returned alongside at least one
-// successfully-synced page, whose crawl nonetheless stopped before every
-// page arrived (an ordinary page failure — a 403 from a rate-limited
-// backend, a 5xx, a transport error — at some page index > 0). Before this
-// existed, that case returned ctx.Err() as the error, which is nil for an
-// ordinary page failure: the caller saw a nil error and a Books slice that
-// looked like a small, complete network rather than a truncated one. Every
-// caller that walks a catalog must check for this (with errors.Is) rather
-// than trusting a nil error to mean "complete" — Catalog.Complete() is the
-// field that actually answers that, and is what a caller should consult
-// when it wants to keep going rather than merely report the gap.
-//
-// A genuine context cancellation (ctx.Err() != nil — a user's Ctrl-C, a
-// caller's own deadline) is not wrapped in this: it is returned as-is, since
-// it is already a non-nil error a caller cannot mistake for success.
+// successfully-synced page whose crawl stopped before every page arrived.
+// Without it, an ordinary page failure returned ctx.Err() as the error — nil
+// for an ordinary failure — and the caller saw a nil error plus a Books slice
+// that looked like a small, complete network. Callers that walk a catalog
+// must check for this with errors.Is rather than trusting a nil error.
+// A genuine context cancellation is not wrapped: it is already non-nil.
 var ErrPartialCatalog = errors.New("catalog crawl stopped before every page synced")
 
 // booksPerPage is the hard upstream cap. per_page=100 is refused with
@@ -42,51 +33,30 @@ var ErrPartialCatalog = errors.New("catalog crawl stopped before every page sync
 // and 10 (inclusive)", so a 3,000-book network is 300 requests.
 const booksPerPage = 10
 
-// crawlConcurrency is how many pages of one network are fetched at once.
-// Deliberately modest: these are university servers. It is perHostConcurrency
-// (backend.go) under its crawl-specific name, so this file's own comments
-// about "crawlConcurrency" stay meaningful without also duplicating the
-// number itself.
+// crawlConcurrency is how many pages of one network are fetched at once —
+// deliberately modest, since these are university servers. It is
+// perHostConcurrency under its crawl-specific name.
 const crawlConcurrency = perHostConcurrency
 
 // maxCrawlPages bounds how many pages a single crawl will ever fetch. The
 // largest network this tool knows of is 308 pages; this cap sits far above
 // that so real growth is unaffected, while turning a hostile or broken
 // X-WP-Total header into a bounded crawl rather than an out-of-memory
-// allocation or a multi-thousand-request storm against someone else's
-// server.
+// allocation or a request storm.
 const maxCrawlPages = 1000
 
 // crawlPace is the minimum gap enforced between successive page dispatches
-// within a single crawl. crawlConcurrency alone bounds how many pages are
-// in flight at once, but not how quickly new ones start: the largest
-// bundled network (eCampusOntario) is 308 pages, and firing them four at a
-// time as fast as the server answers is the single largest burst this tool
-// produces against any one backend — including a backend several other
-// bundled hosts share with it. This exists purely to be gentle with a large
-// crawl, not to fix a bug in it.
-//
-// Deliberately smaller than the cli package's backendPace, which paces whole
-// crawls against each other rather than smoothing dispatch within one: that
-// is a coarser courtesy between hosts, this is a finer one inside a single
-// host's own crawl. Neither interval was tuned against measurement — this
-// machine was rate-limited at the time both were chosen, which is what
-// exposed the need for either — so both err deliberately toward gentleness
-// rather than toward a number backed by data.
-//
-// A var, not a const, for the same reason Client.backoff and the cli
-// package's backendPace are: production wants the real value, but a test
-// driving an in-process httptest server is not the university server this
-// pace exists to protect, and should not pay real wall-clock time for it.
+// within a single crawl. crawlConcurrency bounds how many pages are in flight
+// at once, not how quickly new ones start: the largest bundled network
+// (eCampusOntario, 308 pages) is the single largest burst this tool produces
+// against any one backend, so this exists purely to be gentle. A var, not a
+// const, so a test driving an in-process httptest server need not pay real
+// wall-clock time for it.
 var crawlPace = 50 * time.Millisecond
 
 // pageDispatchPacer enforces crawlPace between successive page dispatches
-// within one crawl. It is scoped to a single (*Client).Catalog call — a
-// fresh instance every time, never shared across crawls or hosts.
-// Coordinating concurrency and pacing *across* different hosts' crawls
-// (some of which turn out to share a backend) is the cli package's
-// responsibility, not this domain package's; this only smooths dispatch
-// inside the one crawl it belongs to.
+// within one crawl. It is scoped to a single (*Client).Catalog call — a fresh
+// instance every time, never shared across crawls or hosts.
 type pageDispatchPacer struct {
 	mu   sync.Mutex
 	next time.Time
@@ -151,17 +121,12 @@ type wireBook struct {
 }
 
 // decodeProse decodes HTML entities in fields WordPress stores as post
-// content. WordPress stores this text HTML-encoded, and the Pressbooks API
-// returns it that way verbatim: a real subtitle arrives as "An
-// Introduction &amp; Overview", not "An Introduction & Overview". Left
-// alone, that breaks two things, not one: it displays wrong, and it makes
-// SearchBooks unmatchable by a query typed with a plain "&" or "'" against a
-// haystack that still contains the entity. Applied to subtitle, author
-// names, and the network's own display name — plain prose that WordPress
-// never lets carry markup — but deliberately not to a title (see
-// CleanHTMLTitle, which decodes those instead, once, at the same wire
-// boundary) and not to URLs or license identifiers, which are not prose and
-// are not affected by this encoding.
+// content: WordPress HTML-encodes this text and the Pressbooks API returns it
+// verbatim, so a real subtitle arrives as "An Introduction &amp; Overview".
+// Left alone, it displays wrong and makes SearchBooks unmatchable by a query
+// typed with a plain "&" or "'". Applied to subtitle, author names and the
+// network's own display name — not titles (see CleanHTMLTitle), not URLs or
+// license identifiers.
 func decodeProse(s string) string {
 	return strings.TrimSpace(html.UnescapeString(s))
 }
@@ -181,12 +146,10 @@ func (w wireBook) book(host string) Book {
 		URL:  url,
 		Host: host,
 		// Title goes through CleanHTMLTitle, not decodeProse: a title can
-		// carry real markup (WordPress allows emphasis in a post title),
-		// and CleanHTMLTitle both decodes entities and strips that markup
-		// in one pass. This is also the one and only place a book title is
-		// decoded — ExtractPage must not decode it again, or a title whose
-		// display text itself contains entity-like syntax (a book called
-		// "Rock &amp; Roll", stored as "Rock &amp;amp; Roll") loses a
+		// carry real markup, and CleanHTMLTitle both decodes entities and
+		// strips it in one pass. This is also the one and only place a book
+		// title is decoded — ExtractPage must not decode it again, or a title
+		// whose display text itself contains entity-like syntax loses a
 		// character on the second pass.
 		Title:         CleanHTMLTitle(w.Metadata.Name),
 		Subtitle:      decodeProse(w.Metadata.AlternativeHeadline),
@@ -217,10 +180,10 @@ func (c *Client) scheme() string {
 const invalidAuthorityChars = "/\\?#@\"'<>`"
 
 // validateHost reports whether host is safe to interpolate directly into a
-// request URL's authority component. It is validated, not escaped: an earlier
-// version passed host through url.PathEscape, which turns the colon in
-// 127.0.0.1:PORT into %3A and produces a URL that cannot resolve, so instead
-// anything that could not appear in a real authority is rejected outright.
+// request URL's authority component. It is validated, not escaped: a colon in
+// 127.0.0.1:PORT would be turned into %3A by url.PathEscape, producing a URL
+// that cannot resolve, so anything that could not appear in a real authority
+// is rejected outright.
 func validateHost(host string) error {
 	if host == "" {
 		return fmt.Errorf("empty host")
@@ -260,10 +223,7 @@ func (c *Client) LiveBookCount(ctx context.Context, host string) (int, error) {
 // and the live count still agrees, and by crawling otherwise. progress may be
 // nil; when set it is called with pages fetched and pages needed. A negative
 // X-WP-Total is rejected outright as a malformed response. A crawl never
-// fetches more than maxCrawlPages regardless of what the host claims; when
-// that cap binds, the returned Catalog reports itself incomplete via
-// Complete() rather than passing off the truncated fetch as the whole
-// network.
+// fetches more than maxCrawlPages regardless of what the host claims.
 func (c *Client) Catalog(ctx context.Context, host string, progress func(current, total int)) (Catalog, error) {
 	host = strings.ToLower(strings.TrimSpace(host))
 	if err := validateHost(host); err != nil {
@@ -273,10 +233,8 @@ func (c *Client) Catalog(ctx context.Context, host string, progress func(current
 	cached, hit := readCatalogCache(host, c.cacheTTL)
 
 	// probed tracks whether the block below already spent a request finding
-	// out the live count. Every fall-through path from that block — the count
-	// changed, or the probe failed permanently — used to re-fetch it a second
-	// time; reusing it here means a staleness check never costs more than one
-	// request, on either path.
+	// out the live count, so a staleness check never costs more than one
+	// request on either path.
 	var total int
 	var err error
 	probed := false
@@ -314,15 +272,11 @@ func (c *Client) Catalog(ctx context.Context, host string, progress func(current
 	totalPages := (total + booksPerPage - 1) / booksPerPage
 
 	// crawlPages bounds how many pages this call will actually fetch. total
-	// comes straight from a response header with no ceiling of its own: a
-	// hostile or merely broken host could claim an enormous count and turn
-	// this into either a multi-gigabyte allocation before a single page is
-	// fetched, or a request storm against a server crawlConcurrency exists to
-	// go easy on. The largest network this tool knows of is 308 pages, so
-	// capping far above that costs nothing real while making either failure
-	// mode impossible; totalPages itself is left uncapped so Complete() still
-	// reports the truncation honestly instead of passing off a partial
-	// network as whole.
+	// comes straight from a response header with no ceiling of its own, so a
+	// hostile or merely broken host could claim an enormous count; capping
+	// far above the largest known network (308 pages) costs nothing real.
+	// totalPages itself is left uncapped so Complete() reports the truncation
+	// honestly.
 	crawlPages := min(totalPages, maxCrawlPages)
 
 	out := Catalog{Host: host, TotalBooks: total, TotalPages: totalPages, SyncedAt: time.Now().UTC()}
@@ -333,16 +287,10 @@ func (c *Client) Catalog(ctx context.Context, host string, progress func(current
 	}
 
 	// minFailIndex is the smallest page index known to have failed so far,
-	// starting at crawlPages (a sentinel meaning "no failure yet": every real
-	// index is < crawlPages). A page is only ever skipped once its own index
-	// is already known to be past the earliest failure, so a page that could
-	// still end up inside the longest complete prefix is never denied its own
-	// attempt — this is what keeps that prefix identical to what an
-	// uncancelled crawl would have produced, while still stopping the
-	// hundreds of requests that a large network gains nothing by making once
-	// its result can never be kept. An in-flight request is never aborted:
-	// only a page that has not yet been dispatched can be skipped, so this
-	// can never turn an otherwise-successful lower-index page into a failure.
+	// starting at crawlPages (a sentinel meaning "no failure yet"). A page is
+	// only skipped once its index is past the earliest failure, so a page that
+	// could still end up inside the longest complete prefix is never denied
+	// its own attempt.
 	var minFailIndex atomic.Int32
 	minFailIndex.Store(int32(crawlPages))
 
@@ -374,9 +322,7 @@ func (c *Client) Catalog(ctx context.Context, host string, progress func(current
 				done <- index
 			}
 			// Smooths dispatch across this crawl's own pages; it must run
-			// after the low-water-mark check above (a skipped page spends
-			// no request, so it must not consume a pacing turn) and before
-			// the request itself.
+			// after the low-water-mark check above and before the request.
 			if err := pacer.wait(ctx); err != nil {
 				fail(err)
 				return
@@ -404,13 +350,10 @@ func (c *Client) Catalog(ctx context.Context, host string, progress func(current
 		}
 	}
 
-	// Keep the longest complete prefix. A crawl with a hole in it is not a
+	// Keep the longest complete prefix: a crawl with a hole in it is not a
 	// position anything can resume from, so pages after the first failure are
 	// discarded even when they arrived. ctx.Err() is what tells a genuine
-	// cancellation (a user's Ctrl-C, a caller's deadline) apart from an
-	// ordinary page error: without this check, a cancelled crawl that had
-	// already landed its first page would report success with no error at
-	// all.
+	// cancellation apart from an ordinary page error.
 	for i := range crawlPages {
 		if errs[i] != nil {
 			out.SyncedPages = i
@@ -418,8 +361,7 @@ func (c *Client) Catalog(ctx context.Context, host string, progress func(current
 				if hit {
 					// ctx.Err() is nil for an ordinary page failure, so
 					// returning it bare would hand back a possibly-partial
-					// cache entry as success. Same guarantee as the
-					// non-cached path below.
+					// cache entry as success.
 					if cerr := ctx.Err(); cerr != nil {
 						return cached, cerr
 					}
@@ -430,30 +372,18 @@ func (c *Client) Catalog(ctx context.Context, host string, progress func(current
 				}
 				return Catalog{}, errs[i]
 			}
-			// Set whenever any books arrived, not only on the complete path
-			// below: a partial catalog cached with an empty Name is still
-			// cached and still served back on a later hit, so it should carry
-			// the same network name a complete one would.
+			// Set whenever any books arrived, not only on the complete path:
+			// a partial catalog cached with an empty Name is still cached and
+			// served back on a later hit, so it should carry the network name.
 			if len(out.Books) > 0 {
 				out.Name = out.Books[0].NetworkName
 			}
-			// NOTE(resume): this partial catalog is cached as-is, but Catalog
-			// (above) only ever reuses a cache hit when cached.Complete() is
-			// true — a partial one is never read back as a starting point.
-			// The design's section 9 promises a later run resumes from here
-			// rather than re-crawling from page 1; that resume path does not
-			// exist yet. Until it does, a host that keeps failing mid-crawl
-			// (rate-limited, or genuinely down) pays for a full re-crawl on
-			// every subsequent call, not just the first one that hit the
-			// failure.
+			// NOTE(resume): this partial catalog is cached but never
+			// resumed from; see D6.
 			writeCatalogCache(out)
 			// A genuine cancellation (ctx.Err() != nil) is already a non-nil
 			// error no caller could mistake for success; only an ordinary
-			// page failure — ctx.Err() == nil — needs ErrPartialCatalog to
-			// keep that same guarantee, since errs[i] alone (a StatusError,
-			// ErrBlocked, ...) would otherwise look like the caller simply
-			// never checked for an error at all, not like a deliberate signal
-			// that this catalog is incomplete.
+			// page failure needs ErrPartialCatalog to keep that guarantee.
 			if cerr := ctx.Err(); cerr != nil {
 				return out, cerr
 			}
@@ -470,12 +400,9 @@ func (c *Client) Catalog(ctx context.Context, host string, progress func(current
 }
 
 // cachedOrPartial hands back a cache entry that is standing in for a live
-// crawl that could not be completed. A complete entry is plain success: it is
-// the whole network, merely not fetched just now. An incomplete one is the
-// partial catalog an earlier run wrote, and must carry ErrPartialCatalog for
-// the same reason the live path does — a nil error alongside a truncated
-// Books slice is indistinguishable from a small, complete network, and no
-// caller reads Complete().
+// crawl that could not be completed. A complete entry is plain success; an
+// incomplete one must carry ErrPartialCatalog — a nil error alongside a
+// truncated Books slice is indistinguishable from a small, complete network.
 func cachedOrPartial(cached Catalog, cause error) (Catalog, error) {
 	if cached.Complete() {
 		return cached, nil
@@ -507,6 +434,6 @@ func SearchBooks(books []Book, query string) []Book {
 			out = append(out, b)
 		}
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Title < out[j].Title })
+	slices.SortStableFunc(out, func(a, b Book) int { return strings.Compare(a.Title, b.Title) })
 	return out
 }

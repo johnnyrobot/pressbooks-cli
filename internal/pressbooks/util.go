@@ -19,14 +19,10 @@ type BookRef struct {
 
 // reservedSegments are path segments Pressbooks and WordPress own. A URL whose
 // first segment is one of these belongs to a root-hosted book, so the segment
-// must never be read as a book slug.
-//
-// This is an accepted tradeoff of resolving identifiers lexically with no
-// network request: a book whose actual slug is one of these words (an "open"
-// or "format" or "catalog" book is plausible) is misread as a root-hosted
-// install and loses its slug. The failure is loud rather than silent — the
-// resolved root serves no book, so every request against it 404s from the
-// Pressbooks API instead of quietly returning the wrong book's content.
+// must never be read as a book slug. This is an accepted tradeoff of resolving
+// identifiers lexically with no network request: a book whose slug is one of
+// these words is misread as root-hosted and loses its slug, but the failure
+// is loud (the root serves no book, so every request 404s) rather than silent.
 var reservedSegments = map[string]bool{
 	"chapter":      true,
 	"chapters":     true,

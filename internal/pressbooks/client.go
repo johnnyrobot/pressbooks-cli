@@ -27,47 +27,39 @@ const (
 	// BaseBackoff is the wait before the second attempt; each further wait doubles.
 	BaseBackoff = 500 * time.Millisecond
 	// maxRetryAfter caps how long a host's own Retry-After header can make
-	// this client wait. These hosts sometimes ask for minutes; blocking a CLI
-	// invocation that long is worse than failing, so past this the wait is
-	// refused and the error surfaces immediately, leaving the caller to decide
-	// when to come back.
+	// this client wait: these hosts sometimes ask for minutes, and blocking a
+	// CLI invocation that long is worse than failing, so past this the wait
+	// is refused.
 	maxRetryAfter = 30 * time.Second
 
 	// forbiddenRetryLimit is how many times a 403 is tried before being
-	// reported as ErrBlocked. Deliberately smaller than MaxAttempts: a
-	// single 403 is not proof a host refuses automated clients at all — a
-	// shared backend under momentary rate-limit pressure (this tool's own
-	// doing, or someone else's) answers 403 too, and typically recovers
-	// within one retry. A host that is truly Cloudflare-fronted, such as
-	// pressbooks.pub itself, will still answer 403 on the retry and end up
-	// classified exactly as before.
+	// reported as ErrBlocked. Deliberately smaller than MaxAttempts: a single
+	// 403 is not proof a host refuses automated clients (a shared backend
+	// under momentary rate-limit pressure answers 403 too and typically
+	// recovers within one retry); a truly Cloudflare-fronted host, such as
+	// pressbooks.pub, still 403s on the retry.
 	forbiddenRetryLimit = 2
 )
 
 // ErrBlocked means a 403 survived forbiddenRetryLimit attempts: the host
 // refuses automated clients, or is rate-limiting them for long enough that
-// this retry budget could not tell the difference. It is treated as
-// permanent for the purposes of this crawl — no further retry here turns a
-// challenge page into JSON — but is not proof the host will refuse forever.
+// this retry budget could not tell the difference. It is treated as permanent
+// for the purposes of this crawl.
 var ErrBlocked = errors.New("host is refusing automated requests")
 
 // ErrNoAPI means the host answered, but serves no Pressbooks v2 API.
 var ErrNoAPI = errors.New("host serves no Pressbooks v2 API")
 
-// ErrBookNotFound means a book's own API endpoints (metadata, toc) answered
-// 404: most often because the book's slug does not exist on that host. It is
-// a typed sentinel, not a substring match, precisely because a host's own
-// 404 page is free to say almost anything — including, on at least one real
-// host, an HTML page titled "Page not found" for a missing *book*, which
-// would otherwise be misread by classifyAgentError as a missing page.
+// ErrBookNotFound means a book's own API endpoints answered 404: most often
+// because the book's slug does not exist on that host. It is a typed sentinel,
+// not a substring match, precisely because a host's own 404 page is free to
+// say almost anything — including, on a real host, an HTML page titled "Page
+// not found" for a missing *book*.
 var ErrBookNotFound = errors.New("book not found")
 
 // ErrPageNotFound means a specific page within an otherwise-found book could
-// not be located. Nothing in this package returns it yet — no page-content
-// fetch exists until a later task adds one — but it is defined alongside
-// ErrBookNotFound so that task can wrap a 404 the same typed way from day
-// one, rather than reintroducing the substring fragility this sentinel
-// exists to avoid.
+// not be located. It is returned by wrapPageNotFound in extract.go when a
+// page-content fetch gets a 404.
 var ErrPageNotFound = errors.New("page not found")
 
 // StatusError is a response the client gave up on.
@@ -81,11 +73,8 @@ func (e StatusError) Error() string {
 	body := e.Body
 	// A host's error page is free to say anything, and some run to
 	// kilobytes of doctype, meta tags and inline scripts — none of it useful
-	// to an agent parsing this message, and all of it noise compared to the
-	// status code and URL. looksLikeHTML is the same sniff Client.do and
-	// Download already use to recognize a challenge page; reused here rather
-	// than duplicated. A genuinely informative plain-text body is left
-	// exactly as it is.
+	// to an agent parsing this message. looksLikeHTML is the same sniff
+	// Client.do and Download use; reused here rather than duplicated.
 	if looksLikeHTML("", []byte(body)) {
 		body = "(HTML error page omitted)"
 	}
@@ -130,16 +119,9 @@ func (c *Client) SetCacheTTL(ttl time.Duration) { c.cacheTTL = ttl }
 func (c *Client) do(ctx context.Context, method, rawURL, accept string) (*http.Response, error) {
 	var lastErr error
 	// forbidden counts 403 responses specifically, separately from the loop's
-	// general attempt index. forbiddenRetryLimit is meant to give a 403 itself
-	// one retry regardless of what came before it in this call — a retryable
-	// 5xx on an earlier attempt must not eat into that budget. Checking
-	// attempt+1 against forbiddenRetryLimit, as an earlier version of this
-	// method did, conflated the two: a 5xx on attempt 0 followed by a 403 on
-	// attempt 1 hit attempt+1 == forbiddenRetryLimit on the very first 403 and
-	// reported ErrBlocked having retried it zero times — exactly the
-	// misbehavior this limit exists to prevent, and exactly what an
-	// overloaded shared backend can plausibly do (a 5xx while it's briefly
-	// down, then a 403 once whatever fronts it starts rate-limiting).
+	// general attempt index, so a 403 gets one retry regardless of what came
+	// before it in this call — a retryable 5xx on an earlier attempt must not
+	// eat into that budget.
 	var forbidden int
 	for attempt := range MaxAttempts {
 		wait := c.backoff * (1 << attempt)
@@ -161,10 +143,8 @@ func (c *Client) do(ctx context.Context, method, rawURL, accept string) (*http.R
 		} else {
 			status := resp.StatusCode
 			// Read before closing: the host's own backoff instruction is the
-			// only authoritative timing information it gives us, and guessing
-			// with exponential backoff instead means retrying either too
-			// early — spending a request on a server that already said no —
-			// or needlessly late.
+			// only authoritative timing information it gives us; guessing with
+			// exponential backoff means retrying too early or needlessly late.
 			serverWait, serverAsked := retryAfter(resp.Header.Get("Retry-After"))
 			body, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
 			_ = resp.Body.Close()
@@ -207,9 +187,7 @@ func (c *Client) do(ctx context.Context, method, rawURL, accept string) (*http.R
 
 // retryAfter parses the Retry-After header, which RFC 9110 allows in either
 // form: a count of seconds, or an HTTP date. A malformed or absent value is
-// reported as absent rather than as zero, so the caller keeps its own backoff
-// instead of retrying instantly. A date already in the past yields zero, which
-// is the server saying "now".
+// reported as absent, so the caller keeps its own backoff.
 func retryAfter(v string) (time.Duration, bool) {
 	v = strings.TrimSpace(v)
 	if v == "" {
@@ -256,12 +234,9 @@ func (c *Client) GetJSON(ctx context.Context, rawURL string, v any) (http.Header
 	}
 	// Decode before classifying. A body that decodes as JSON is never a
 	// challenge page, even when a mangled server header mislabels it
-	// text/html — checking shape first, as an earlier version of this method
-	// did, would turn that mislabel into a permanent, non-retryable
-	// ErrBlocked and discard a perfectly good response. Only a body that
-	// fails to decode is checked for the challenge shape, so the confusing
-	// JSON syntax error a real challenge page produces is still replaced with
-	// the real cause.
+	// text/html; only a body that fails to decode is checked for the
+	// challenge shape, so a real challenge page is still replaced with the
+	// real cause.
 	if err := json.Unmarshal(body, v); err != nil {
 		if looksLikeHTML(resp.Header.Get("Content-Type"), body) {
 			return nil, fmt.Errorf("%s: %w", rawURL, ErrBlocked)
@@ -281,13 +256,10 @@ func looksLikeHTML(contentType string, body []byte) bool {
 }
 
 // Head reports a status without transferring a body. Export availability is
-// probed this way: a format a book offers answers 200, one it does not
-// answers 500. A 403 is different from either: it means the host is refusing
-// this client altogether, not answering honestly about this one format, so it
-// is reported as ErrBlocked rather than folded into "not offered" the way a
-// bare non-200 status otherwise would be. Without this, a rate-limited or
-// blocked host answering every export probe with 403 was indistinguishable
-// from a book that genuinely offers nothing.
+// probed this way: a format a book offers answers 200, one it does not answers
+// 500. A 403 means the host is refusing this client altogether, not answering
+// honestly about this one format, so it is reported as ErrBlocked rather than
+// folded into "not offered".
 func (c *Client) Head(ctx context.Context, rawURL string) (int, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, rawURL, nil)
 	if err != nil {
@@ -331,9 +303,8 @@ func (c *Client) Download(ctx context.Context, rawURL string, w io.Writer) (int6
 	body := io.Reader(resp.Body)
 	// A 200 challenge page is indistinguishable from a real export by status
 	// alone. The xhtml export is itself genuinely HTML-shaped, so only a
-	// response to a request for some other kind is second-guessed; sniffing
-	// a bounded prefix, rather than buffering the whole response, keeps a
-	// hundred-megabyte export streaming.
+	// response to a request for some other kind is second-guessed; sniffing a
+	// bounded prefix keeps a hundred-megabyte export streaming.
 	if !expectsHTMLExport(rawURL) {
 		peek := make([]byte, htmlSniffLen)
 		n, _ := io.ReadFull(resp.Body, peek)
@@ -353,16 +324,11 @@ func (c *Client) Download(ctx context.Context, rawURL string, w io.Writer) (int6
 // opening html tag, far smaller than any real export.
 const htmlSniffLen = 512
 
-// expectsHTMLExport reports whether rawURL requested an export kind that is
-// itself HTML-shaped, per BookRef.ExportURL's "type" query parameter. This is
-// the complete set of this tool's export kinds whose legitimate output is
-// HTML: xhtml and htmlbook are, so a real response to either legitimately
-// trips looksLikeHTML the same way a challenge page does. Every other kind —
-// pdf, print_pdf, epub, mobi, odt, wxr — is not, so an HTML response to one of
-// those is always a challenge page, never a legitimate export. This set must
-// stay in step with the export kinds the tool offers: a kind whose output is
-// HTML but that is missing here fails closed, reported as a blocked host
-// rather than downloaded.
+// expectsHTMLExport reports whether rawURL requested an export kind whose
+// legitimate output is HTML, per BookRef.ExportURL's "type" query parameter.
+// xhtml and htmlbook are; every other kind is not, so an HTML response to one
+// of those is always a challenge page, never a legitimate export. This set
+// must stay in step with the export kinds the tool offers.
 func expectsHTMLExport(rawURL string) bool {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
@@ -377,12 +343,12 @@ func expectsHTMLExport(rawURL string) bool {
 }
 
 // filenameFrom returns the filename the server suggested, sanitized to a bare
-// base name. mime.ParseMediaType does no path sanitization at all: a hostile
-// or merely broken host can send "../../../../tmp/pwned.pdf", an absolute
-// path, or an RFC 5987 percent-encoded traversal, and a caller that joins the
-// result onto an output directory would write wherever the server said to.
-// Returning "" for anything that is not a plain, visible file name lets the
-// caller fall back to a name it derives itself, the same as a missing header.
+// base name. mime.ParseMediaType does no path sanitization: a hostile or
+// broken host can send "../../../../tmp/pwned.pdf" or an RFC 5987 percent-
+// encoded traversal, and a caller that joins the result onto an output
+// directory would write wherever the server said to. Returning "" for anything
+// that is not a plain, visible file name lets the caller fall back to a name
+// it derives itself.
 func filenameFrom(disposition string) string {
 	if disposition == "" {
 		return ""

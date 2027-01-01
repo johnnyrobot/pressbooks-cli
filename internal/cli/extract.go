@@ -15,19 +15,12 @@ import (
 )
 
 // extractDelayDefault is the default gap enforced between successive page
-// fetches during whole-book extraction, matching design section 6's
-// "--delay (default 100ms) paces requests between pages during whole-book
-// extraction." It is applied by extractPages, so both `extract --all` and
-// `download --kind text|json|html` get it for free — they share that one
-// function precisely so a 104-page book is never fetched at full speed
-// through either verb. `extract` also exposes it as the user-facing
-// --delay flag; download does not (the design gives download no such flag
-// of its own), so download always runs extractPages at this default.
-//
-// A var, not a const, for the same reason crawlPace and backendPace are:
-// production wants the real pace, but a test driving a fake client is not
-// the university server this exists to protect, and should not pay real
-// wall-clock time for it.
+// fetches during whole-book extraction. It is applied by extractPages, so
+// both `extract --all` and `download --kind text|json|html` pace the same
+// way; `extract` exposes it as --delay, download does not, so download always
+// runs extractPages at this default. A var, not a const, so a test with a
+// fake client is not paying wall-clock for a delay that only matters against
+// a real server.
 var extractDelayDefault = 100 * time.Millisecond
 
 // agentExtractedPage is extract's agent response for one page: bounded text
@@ -57,11 +50,9 @@ type agentExtractDirResult struct {
 }
 
 // compactExtractedPage bounds one page's text to a [startChar, startChar+maxChars)
-// window and reports where the next window would begin. The slicing is done
-// on runes, never bytes: extracted textbook content routinely carries
-// multi-byte characters (typographic quotes, dashes, accented names, math),
-// and a byte offset that lands inside one of those would split it in half
-// and hand back invalid UTF-8.
+// window and reports where the next window would begin. Slicing is done on
+// runes, never bytes: content carries multi-byte characters, and a byte
+// offset inside one would hand back invalid UTF-8.
 func compactExtractedPage(page pressbooks.ExtractedPage, startChar, maxChars int) (agentExtractedPage, error) {
 	if startChar < 0 {
 		return agentExtractedPage{}, &agentInputError{Code: "invalid_start_char", Message: "start-char must be zero or greater", Suggestion: "Use --start-char 0 for the beginning of the page."}
@@ -108,10 +99,9 @@ func compactExtractedPages(pages []pressbooks.ExtractedPage, startChar, maxChars
 
 // extractPages fetches and extracts each page's content in order, failing on
 // the first error rather than returning a partial book with a silent gap.
-// delay is waited before every fetch after the first, pacing whole-book
-// extraction the same way crawlPace paces a catalog crawl: without it, a
-// 104-page book is 104 back-to-back requests at full speed against the same
-// host that just answered the TOC and metadata calls above it.
+// delay is waited before every fetch after the first, so a 104-page book is
+// never fetched at full speed against a host that just answered the TOC and
+// metadata calls above it.
 func extractPages(ctx context.Context, c pressbooksClient, ref pressbooks.BookRef, book pressbooks.Book, pages []pressbooks.Page, includeHTML bool, delay time.Duration) ([]pressbooks.ExtractedPage, error) {
 	var out []pressbooks.ExtractedPage
 	for i, page := range pages {
@@ -136,10 +126,9 @@ func extractPages(ctx context.Context, c pressbooksClient, ref pressbooks.BookRe
 }
 
 // extractFormatExt maps a normalized --format value to the file extension
-// writeExtractDir gives it. It also defines the complete set of formats
+// writeExtractDir gives it; it also defines the complete set of formats
 // extract accepts, so writeExtract and writeExtractDir reject an unsupported
-// format through the same typed error rather than two different shapes for
-// the same user mistake.
+// format through the same typed error.
 var extractFormatExt = map[string]string{"text": ".txt", "json": ".json", "html": ".html"}
 
 // validateExtractFormat is called as early as possible — before any network
@@ -314,10 +303,8 @@ func extractCmd(f *flags) *cobra.Command {
 			if f.agent && cmd.Flags().Changed("dir") && dir == "" {
 				return &agentInputError{Code: "output_required", Message: "agent directory export requires an explicit --dir path", Suggestion: "Choose a writable directory path and pass it with --dir."}
 			}
-			// A directory export always writes every matching page, ignoring
-			// agent pagination entirely, so the pagination bounds check below
-			// must not run for it: it would reject a --limit/--offset that a
-			// --dir export never even looks at.
+			// A directory export always writes every matching page, ignoring agent
+			// pagination, so the pagination bounds check below must not run for it.
 			if f.agent && all && dir == "" {
 				if _, err := agentWindowBounds(offset, limit, 1, 5); err != nil {
 					return err
@@ -333,10 +320,9 @@ func extractCmd(f *flags) *cobra.Command {
 			if f.asJSON && !f.agent && !cmd.Flags().Changed("format") {
 				format = "json"
 			}
-			// Validate --format before any network request: an unsupported
-			// format must never be discovered only after a whole book has
-			// already been fetched (or, worse, after --dir has already
-			// created the output directory).
+			// Validate --format before any network request: an unsupported format
+			// must never be discovered only after a whole book has already been
+			// fetched (or, worse, after --dir has already created the output directory).
 			if format == "" {
 				format = "text"
 			}
@@ -356,7 +342,7 @@ func extractCmd(f *flags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			pages := pressbooks.FlattenPages(toc, ref)
+			pages := pressbooks.FlattenPages(toc)
 			var meta *agentMeta
 			switch {
 			case all && dir != "":
@@ -430,9 +416,9 @@ func extractCmd(f *flags) *cobra.Command {
 	cmd.Flags().StringVar(&dir, "dir", "", "Write extracted pages to this directory as numbered files plus index.json")
 	// The registered default is 0, not the real 100ms default, and not a -1
 	// sentinel: cobra appends "(default N)" to the help line for any non-zero
-	// default, so -1 rendered as a second, contradictory default beside the
-	// real one this usage string states. Which value is the sentinel does not
-	// matter — Changed("delay") is what distinguishes "unset" from "set" —
+	// default, so -1 would render as a second, contradictory default beside
+	// the real one this usage string states. Which value is the sentinel does
+	// not matter — Changed("delay") is what distinguishes "unset" from "set" —
 	// and 0 is the same convention --max-chars already uses. An explicit
 	// --delay 0 still means no pacing.
 	cmd.Flags().IntVar(&delayMS, "delay", 0, "Milliseconds to wait between page fetches during whole-book extraction (default 100)")

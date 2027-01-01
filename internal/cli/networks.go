@@ -37,7 +37,7 @@ type agentHostStatus struct {
 }
 
 // networksDefaultLimit matches the published agent schema's "limit=26"
-// exactly. It never changes with --include-excluded: a caller who wants the
+// exactly and never changes with --include-excluded: a caller who wants the
 // excluded hosts too pages for them via next_offset, rather than the default
 // silently growing past what the contract documents.
 const networksDefaultLimit = 26
@@ -65,10 +65,10 @@ func networksCmd(f *flags) *cobra.Command {
 			}
 			if f.agent {
 				// The default limit is a flat networksDefaultLimit in every flag
-				// combination, matching the published schema's "limit=26" exactly:
-				// an agent that read the contract must never be surprised by more
-				// rows than it asked for, even when --include-excluded pushes the
-				// full list past that. Pagination is how it gets the rest.
+				// combination, matching the published schema's "limit=26": an agent
+				// that read the contract must never be surprised by more rows than
+				// it asked for, even when --include-excluded pushes the full list
+				// past that.
 				start, end, meta, err := agentWindow(len(entries), offset, limit, networksDefaultLimit, 100)
 				if err != nil {
 					return err
@@ -118,17 +118,12 @@ func writeNetworksTable(w io.Writer, networks []pressbooks.Network, excluded []p
 	return etw.Flush()
 }
 
-// doctorConcurrency bounds how many hosts are probed at once, globally,
-// across every backend combined — the same role sweepConcurrency plays for
-// search. Deliberately modest, for the same reason the catalog crawl is:
-// these are university servers, not a load-testing target. It is not, on
-// its own, a per-backend limit: probeHosts also routes every probe through
-// backendLimiter (backend.go), because fifteen of the twenty-eight bundled
-// hosts share the pressbooks.pub backend and doctor is precisely the
-// command a user runs after being blocked — it must not recreate the
-// concentrated-request pattern that caused this project's own rate-limiting
-// incident, on the one command whose whole job is to check for exactly that
-// kind of trouble.
+// doctorConcurrency bounds how many hosts are probed at once, globally —
+// the same role sweepConcurrency plays for search. Deliberately modest, for
+// the same reason the catalog crawl is: these are university servers. It is
+// not, on its own, a per-backend limit: probeHosts also routes every probe
+// through backendLimiter (backend.go), because fifteen of the twenty-eight
+// bundled hosts share the pressbooks.pub backend.
 const doctorConcurrency = 8
 
 func doctorCmd(f *flags) *cobra.Command {
@@ -203,26 +198,20 @@ type hostProbe struct {
 
 // probeHosts checks every host concurrently, bounded by doctorConcurrency
 // globally and, per backend, by backendLimiter (backend.go) — the same
-// per-backend courtesy sweepNetworks applies to search, and for the same
-// reason: without it, a bare doctor run puts up to doctorConcurrency
-// concurrent requests on pressbooks.pub alone, the shared backend behind
-// fifteen of the twenty-eight bundled hosts. Results are returned in the
-// same order hosts were given. Each goroutine writes only to its own index
-// of a pre-sized slice, so there is no shared mutable state for -race to
-// catch.
+// per-backend courtesy sweepNetworks applies to search. Results are returned
+// in the same order hosts were given; each goroutine writes only to its own
+// index of a pre-sized slice, so there is no shared mutable state for -race
+// to catch.
 func probeHosts(ctx context.Context, c pressbooksClient, hosts []string) []hostProbe {
 	results := make([]hostProbe, len(hosts))
 	sem := make(chan struct{}, doctorConcurrency)
 	limiter := newBackendLimiter()
 	var wg sync.WaitGroup
-	wg.Add(len(hosts))
 	for i, host := range hosts {
-		go func(i int, host string) {
-			defer wg.Done()
+		wg.Go(func() {
 			// Backend lock acquired before the doctorConcurrency semaphore,
-			// deliberately, matching sweepNetworks: waiting your turn on a
-			// shared backend must not itself consume one of only
-			// doctorConcurrency global slots.
+			// deliberately matching sweepNetworks: waiting your turn on a shared
+			// backend must not itself consume one of only doctorConcurrency slots.
 			if err := limiter.acquire(ctx, host); err != nil {
 				results[i] = hostProbe{
 					status: agentHostStatus{Host: host, Status: "unreachable", Detail: err.Error()},
@@ -234,7 +223,7 @@ func probeHosts(ctx context.Context, c pressbooksClient, hosts []string) []hostP
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			results[i] = probeHost(ctx, c, host)
-		}(i, host)
+		})
 	}
 	wg.Wait()
 	return results

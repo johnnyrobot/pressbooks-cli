@@ -77,11 +77,10 @@ type agentCapability struct {
 // agentErrorCodeDoc names one error code the tool can emit, with a one-line
 // meaning and whether a caller should retry. This is currentAgentSchema's
 // own list of every code classifyAgentError and the commands' agentInputError
-// values can produce — the single source every documentation artifact
-// (README, SKILL.md, spec.yaml, tools-manifest.json) is meant to be
-// generated from, rather than each hand-listing its own partial, drifting
-// subset. See TestErrorCodesCoverEveryEmittedCode for the guard that keeps
-// this list itself honest.
+// values can produce — the single source every documentation artifact is
+// meant to be generated from, not each hand-listing its own partial subset.
+// See TestErrorCodesCoverEveryEmittedCode for the guard that keeps this list
+// itself honest.
 type agentErrorCodeDoc struct {
 	Code      string `json:"code"`
 	Retryable bool   `json:"retryable"`
@@ -239,8 +238,8 @@ func classifyAgentError(err error) agentErrorPayload {
 // the agent maximum — and resolves an unset (zero) limit to defaultLimit.
 // Splitting this out of agentWindow lets a command check these bounds
 // before it pays for a network request that would compute the total: a
-// cold, all-network sweep is roughly 974 requests, so a caller's typo in
-// --limit must not be discovered only after all of them have already run.
+// cold, all-network sweep is roughly 974 requests, so a typo in --limit
+// must not be discovered only after all of them have already run.
 func agentWindowBounds(offset, limit, defaultLimit, maxLimit int) (int, error) {
 	if offset < 0 {
 		return 0, &agentInputError{Code: "invalid_offset", Message: "offset must be zero or greater", Suggestion: "Use --offset 0 for the first result page."}
