@@ -21,15 +21,7 @@ type flags struct {
 	clientFactory clientFactory
 }
 
-// pressbooksClient is the seam every command is tested through. It lists only
-// the methods pressbooks.Client implements today, so the real client and the
-// test fake both satisfy it and go build ./... stays clean; when a later task
-// adds a method to pressbooks.Client (BookMetadata and TOC in Task 8,
-// PageContent in Task 9, ExportFormats in Task 11), it adds that method here
-// in the same commit, so the interface and the client can never drift apart.
-// ExportFormats, added alongside the download command in Task 11, is the
-// last such method: every command this tool has now has its client method
-// listed here.
+// pressbooksClient lists every client method the commands call.
 type pressbooksClient interface {
 	Catalog(ctx context.Context, host string, progress func(current, total int)) (pressbooks.Catalog, error)
 	LiveBookCount(ctx context.Context, host string) (int, error)

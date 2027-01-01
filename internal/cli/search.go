@@ -45,10 +45,9 @@ func summarizeBooks(books []pressbooks.Book) []agentBookSummary {
 // sweepConcurrency bounds how many networks a search crawls at once, total,
 // across every backend combined. Deliberately modest, for the same reason
 // doctorConcurrency and crawlConcurrency are: these are university servers,
-// not a load-testing target, and an all-network sweep already means
-// hundreds of requests. backendLimiter applies a further, per-backend cap
-// underneath this one (see backendKey): sweepConcurrency alone is not
-// enough when several bundled hosts turn out to share one backend.
+// not a load-testing target, and an all-network sweep already means hundreds
+// of requests. backendLimiter applies a further, per-backend cap underneath
+// this one (see backendKey).
 const sweepConcurrency = 3
 
 // skippedNetwork names one network a sweep could not read, and the
@@ -67,11 +66,9 @@ type sweepProgress func(host string, current, total int)
 
 // sweepNetworks crawls hosts concurrently, bounded by sweepConcurrency and,
 // per backend, by backendLimiter, and returns every book found along with
-// the networks whose crawl failed and why. A failing network must not fail
-// the whole sweep: it is skipped here rather than returned as an error, so
-// a caller can tell a genuinely empty result from a partial one. Results
-// are assembled in the order hosts were given, not arrival order, so a run
-// is deterministic regardless of which host answers first.
+// the networks whose crawl failed and why. A failing network is skipped,
+// not returned as an error, so a caller can tell a genuinely empty result
+// from a partial one. Results are assembled in the order hosts were given.
 func sweepNetworks(ctx context.Context, c pressbooksClient, hosts []string, progress sweepProgress) ([]pressbooks.Book, []skippedNetwork) {
 	type outcome struct {
 		books []pressbooks.Book
@@ -90,10 +87,9 @@ func sweepNetworks(ctx context.Context, c pressbooksClient, hosts []string, prog
 		wg.Go(func() {
 			// The backend lock is acquired before the sweepConcurrency
 			// semaphore, deliberately: waiting your turn on a shared backend
-			// must not itself consume one of only sweepConcurrency global
-			// slots, or two backend-mates could sit blocked holding slots
-			// that a genuinely independent host needs, cutting its effective
-			// concurrency far below the limit this exists to guarantee it.
+			// must not itself consume one of only sweepConcurrency global slots,
+			// or two backend-mates could sit blocked holding slots a genuinely
+			// independent host needs.
 			if err := limiter.acquire(ctx, host); err != nil {
 				results[i] = outcome{err: err}
 				return
@@ -118,13 +114,10 @@ func sweepNetworks(ctx context.Context, c pressbooksClient, hosts []string, prog
 	var skipped []skippedNetwork
 	for i, r := range results {
 		if r.err != nil {
-			// A partial catalog (ErrPartialCatalog) still carries whatever
-			// books its crawl landed before the failure — real books, worth
-			// keeping in the result — but the network is still named here as
-			// a caller must be told its contribution was truncated, exactly
-			// as a wholly failed network already is. Without this branch, a
-			// network that crawled 40 of 3,078 books before a mid-crawl 403
-			// would contribute those 40 with no sign anything was wrong.
+			// A partial catalog (ErrPartialCatalog) still carries whatever books
+			// its crawl landed before the failure — real books, worth keeping —
+			// but the network is still named here as a caller must be told its
+			// contribution was truncated, exactly as a wholly failed network is.
 			skipped = append(skipped, skippedNetwork{Host: hosts[i], Reason: classifyAgentError(r.err).Code})
 		}
 		books = append(books, r.books...)
@@ -140,14 +133,9 @@ func stderrProgress(w io.Writer) sweepProgress {
 
 // catalogOrPartial handles a single-host Catalog result for books and
 // search --host: a total failure is returned unchanged, but a partial
-// catalog (ErrPartialCatalog) is treated as success — its books are real and
-// still worth listing or searching — after warning on stderr, by name, how
-// much of the network actually landed. Without this, a command driven
-// straight off Catalog's returned error would either silently show a
-// truncated listing as complete (the bug this exists to fix) or, now that a
-// partial crawl returns a non-nil error at all, treat a partial crawl as a
-// total failure instead — trading one silent wrong answer for a needlessly
-// loud one.
+// catalog (ErrPartialCatalog) is treated as success — its books are real
+// and still worth listing or searching — after warning on stderr, by name,
+// how much of the network actually landed.
 func catalogOrPartial(w io.Writer, host string, catalog pressbooks.Catalog, err error) (pressbooks.Catalog, error) {
 	if err == nil {
 		return catalog, nil

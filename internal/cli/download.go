@@ -34,24 +34,14 @@ var exportKindExt = map[string]string{
 }
 
 // extractedKindExt is the same, for the extracted-content kinds download
-// shares with extract.
-//
-// The two fallback names read as inconsistent — a generic "download.pdf"
-// here, the book's own slug ("applied-ecology.txt") for extracted content —
-// but the asymmetry is deliberate. An export's real name comes from the
-// server (Content-Disposition, already sanitized by filenameFrom before
-// this package ever sees it); exportKindExt only fires when the server
-// suggested none at all, so there is nothing book-specific to fall back to
-// without a second request. Extracted content has no server-suggested name
-// to prefer in the first place, so it always uses the one identifier this
-// tool already has on hand: the book's slug.
+// shares with extract. The asymmetry with exportKindExt is deliberate: an
+// export's real name comes from the server (Content-Disposition), so the
+// fallback only fires when the server suggested none; extracted content has
+// no server-suggested name, so it always uses the book's slug.
 var extractedKindExt = map[string]string{"text": ".txt", "json": ".json", "html": ".html"}
 
 // downloadCmd downloads either a publisher-made export (pdf, epub, ...) or
-// extracted book content (text, json, html) to a file. Following
-// openstax-cli's downloadCmd: the export-vs-extracted-content branch is the
-// same shape, with IsExportKind replacing that sibling's single PDF branch
-// now that Pressbooks offers eight export kinds instead of one.
+// extracted book content (text, json, html) to a file.
 func downloadCmd(f *flags) *cobra.Command {
 	var outPath string
 	var kind string
@@ -125,11 +115,9 @@ func downloadCmd(f *flags) *cobra.Command {
 	return cmd
 }
 
-// downloadExport probes which formats the book actually offers and, only
-// when kind is among them, streams that export to disk. Checking
-// ExportFormats first — rather than letting a plain 500 come back from
-// Download — is what lets export_unavailable name the formats the book does
-// offer, instead of just reporting a bare upstream error.
+// downloadExport probes which formats the book offers and, only when kind
+// is among them, streams that export to disk — so export_unavailable names
+// the formats the book offers instead of a bare upstream error.
 func downloadExport(ctx context.Context, c pressbooksClient, ref pressbooks.BookRef, kind, outPath string) (int64, string, error) {
 	formats, err := c.ExportFormats(ctx, ref)
 	if err != nil {
@@ -150,14 +138,11 @@ func downloadExport(ctx context.Context, c pressbooksClient, ref pressbooks.Book
 }
 
 // downloadToFile streams rawURL to outPath and removes the partial file if
-// the transfer fails, so a failed download never leaves a truncated file
-// behind. When outPath is empty (only possible outside agent mode, which
-// requires an explicit path), the file is written to a temporary path first
-// and renamed to the name the server suggested — the sanitized value
-// pressbooks.Client.Download's third return already reduced Content-
-// Disposition to, never a raw header a hostile host could use to choose
-// where this tool writes — falling back to fallbackExt when the server
-// suggests no usable name at all.
+// the transfer fails. When outPath is empty (only outside agent mode, which
+// requires an explicit path), it writes to a temp path first and renames to
+// the server-suggested name — the sanitized value Client.Download's third
+// return reduced Content-Disposition to, never a raw header — falling back
+// to fallbackExt when the server suggests no usable name.
 func downloadToFile(ctx context.Context, c pressbooksClient, rawURL, outPath, fallbackExt string) (int64, string, error) {
 	if outPath != "" {
 		if err := ensureParentDir(outPath); err != nil {
@@ -195,14 +180,10 @@ func downloadToFile(ctx context.Context, c pressbooksClient, rawURL, outPath, fa
 	if name == "" {
 		name = "download" + fallbackExt
 	}
-	// A rename onto an existing path silently replaces it on every OS this
-	// tool targets. Since this branch only runs when the caller did not
-	// choose a path themselves, that existing file is not one they named as
-	// the destination — it might be an unrelated file that happens to share
-	// the server's suggested name. Refuse rather than guess: clobbering a
-	// file the caller did not ask to overwrite is the wrong default, and an
-	// explicit --output is the deliberate way to choose (and overwrite) a
-	// specific path.
+	// A rename onto an existing path silently replaces it. This branch only
+	// runs when the caller did not choose a path, so the existing file is not
+	// one they named — refuse rather than guess; an explicit --output is the
+	// deliberate way to overwrite a specific path.
 	if err := refuseIfExists(name); err != nil {
 		_ = os.Remove(tmpPath)
 		return 0, "", err
@@ -241,39 +222,32 @@ func downloadExtracted(ctx context.Context, c pressbooksClient, ref pressbooks.B
 		}
 		pages = []pressbooks.Page{page}
 	}
-	// Settle the output path and refuse to clobber BEFORE fetching anything.
-	// extractPages below walks every page of the book at extractDelayDefault
-	// pacing; on a 300-page book that is 300 paced requests against someone
-	// else's server, and failing afterwards would spend all of them only to
-	// throw the result away. Being modest with these hosts is a stated
-	// design property, so the check that can fail without a request runs
-	// first.
+	// Settle the output path and refuse to clobber BEFORE fetching anything:
+	// extractPages walks every page at extractDelayDefault pacing, so on a
+	// large book a late failure would spend hundreds of paced requests only
+	// to throw the result away.
 	path := outPath
 	if path == "" {
-		// ref.Slug is empty for a root-hosted book (design section 4 — a
-		// single-book install published at the host root), and a bare
-		// extractedKindExt[kind] extension with no name in front of it is a
-		// dotfile: ".txt", written silently in the working directory. Falling
-		// back to ref.Host keeps the tool-chosen name meaningful for exactly
-		// the books this tool explicitly supports reading.
+		// ref.Slug is empty for a root-hosted book, and a bare extension with
+		// no name in front of it would be a dotfile (".txt") written silently
+		// in the working directory; fall back to ref.Host so the tool-chosen
+		// name stays meaningful.
 		base := ref.Slug
 		if base == "" {
 			base = ref.Host
 		}
 		path = base + extractedKindExt[kind]
-		// Same refuse-to-clobber policy downloadToFile already applies when
-		// it, too, is choosing the name instead of the caller: an explicit
-		// --output is how a caller deliberately overwrites a specific path,
-		// so a tool-chosen name must never silently replace an existing file
-		// that merely happens to share it.
+		// Same refuse-to-clobber policy downloadToFile applies when it, too,
+		// chooses the name: an explicit --output is how a caller deliberately
+		// overwrites a specific path, so a tool-chosen name must never silently
+		// replace an existing file.
 		if err := refuseIfExists(path); err != nil {
 			return 0, "", err
 		}
 	}
-	// download exposes no --delay flag of its own (the design gives that flag
-	// to extract only), but it shares extractPages with extract --all, so a
-	// whole-book download is paced by the same default rather than firing
-	// every page's request back-to-back.
+	// download has no --delay flag of its own, but shares extractPages with
+	// extract --all, so a whole-book download is paced by the same default
+	// rather than firing every page's request back-to-back.
 	extracted, err := extractPages(ctx, c, ref, book, pages, kind == "html", extractDelayDefault)
 	if err != nil {
 		return 0, "", err
@@ -293,10 +267,9 @@ func downloadExtracted(ctx context.Context, c pressbooksClient, ref pressbooks.B
 	return int64(len(content)), path, nil
 }
 
-// refuseIfExists reports an error if path already exists, and nil if the
-// path is free to write or the check itself failed in a way that is not
-// simply "does not exist" (which is then surfaced as its own error rather
-// than silently treated as a green light to overwrite).
+// refuseIfExists reports an error if path already exists, nil if free to
+// write, and surfaces any other stat failure rather than treating it as a
+// green light to overwrite.
 func refuseIfExists(path string) error {
 	if _, err := os.Stat(path); err == nil {
 		return fmt.Errorf("a file named %q already exists; pass --output to choose a different path", path)

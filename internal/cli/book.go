@@ -32,11 +32,10 @@ type agentBookDetails struct {
 	Language      string       `json:"language,omitempty"`
 	CopyrightYear string       `json:"copyright_year,omitempty"`
 	License       agentLicense `json:"license"`
-	// WordCount is omitempty: the book metadata endpoint this command reads
-	// genuinely omits wordCount (the network listing endpoint search and
-	// books read carries it; this one does not), so a zero here would assert
-	// "no words" as a fact about the book rather than admit the field was
-	// never returned.
+	// WordCount is omitempty: the metadata endpoint genuinely omits wordCount
+	// (the network listing endpoint search and books read carries it), so a
+	// zero here would assert "no words" rather than admit the field was never
+	// returned.
 	WordCount     int      `json:"word_count,omitempty"`
 	PageCount     int      `json:"page_count"`
 	ExportFormats []string `json:"export_formats,omitempty"`
@@ -71,8 +70,7 @@ func resolveBookRef(raw string) (pressbooks.BookRef, error) {
 
 // infoCmd shows one book's metadata, license, page count and available
 // export formats. --no-exports skips the export probe (one round trip of
-// eight concurrent HEAD requests) for a caller that only wants metadata and
-// would rather not pay for it.
+// eight concurrent HEAD requests) for a caller that only wants metadata.
 func infoCmd(f *flags) *cobra.Command {
 	var noExports bool
 	cmd := &cobra.Command{
@@ -211,15 +209,12 @@ func sortedParts(toc pressbooks.TOC) []pressbooks.TOCPart {
 }
 
 // writeTOCHierarchy prints the book's actual structure — front matter, then
-// each part with its chapters indented beneath it, then back matter —
-// rather than the flattened, extractable-only list --flat prints. This is
-// the only way a container part (one with chapters but no content of its
-// own) is ever visible in toc's output: FlattenPages drops it entirely,
-// which is correct for extraction but would hide the book's organization
-// from a human reading the default output. Every node is printed regardless
-// of HasPostContent or Status; a non-extractable node (a container part, a
-// draft, a generated back-matter entry) is printed the same as any other,
-// since telling the two apart is exactly what this view is for.
+// each part with its chapters indented beneath it, then back matter — rather
+// than the flattened, extractable-only list --flat prints. This is the only
+// way a container part (one with chapters but no content of its own) is
+// ever visible: FlattenPages drops it entirely, which is correct for
+// extraction but would hide the book's organization. Every node is printed
+// regardless of HasPostContent or Status.
 func writeTOCHierarchy(w io.Writer, toc pressbooks.TOC) error {
 	line := func(id int, kind, slug, title string) error {
 		_, err := fmt.Fprintf(w, "%d\t%s\t%s\t%s\n", id, kind, slug, title)
