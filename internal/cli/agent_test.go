@@ -2,9 +2,16 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
 	"strings"
 	"testing"
+
+	"github.com/johnnyrobot/pressbooks-cli/internal/pressbooks"
 )
 
 func TestSchemaEmitsOneCompactLine(t *testing.T) {
@@ -105,5 +112,109 @@ func TestAgentWindowPaginates(t *testing.T) {
 	}
 	if _, _, _, err := agentWindow(37, -1, 5, 5, 100); err == nil {
 		t.Fatal("a negative offset should be refused")
+	}
+}
+
+type classifyAgentErrorRow struct {
+	name           string
+	err            error
+	code           string
+	retryable      bool
+	wantSuggestion bool
+}
+
+func classifyAgentErrorRows() []classifyAgentErrorRow {
+	return []classifyAgentErrorRow{
+		{"agentInputError", &agentInputError{Code: "invalid_offset", Message: "offset must be zero or greater", Suggestion: "Use --offset 0 for the first result page."}, "invalid_offset", false, true},
+		{"ErrBlocked", fmt.Errorf("https://books.test/b/: %w", pressbooks.ErrBlocked), "blocked_by_host", true, true},
+		{"ErrNoAPI", fmt.Errorf("https://books.test/b/: %w", pressbooks.ErrNoAPI), "network_not_found", false, true},
+		{"ErrBookNotFound", fmt.Errorf("book %s: %w", "https://books.test/b/", pressbooks.ErrBookNotFound), "book_not_found", false, true},
+		{"ErrPageNotFound", fmt.Errorf("page %d: %w", 7, pressbooks.ErrPageNotFound), "page_not_found", false, true},
+		{"unknownCommand", errors.New(`unknown command "bogus" for "pressbooks-pp-cli"`), "unknown_command", false, true},
+		{"invalidArgumentsUnknownFlag", errors.New("unknown flag: --bogus"), "invalid_arguments", false, true},
+		{"invalidArgumentsAccepts", errors.New("accepts 1 arg(s), received 0"), "invalid_arguments", false, true},
+		{"bookNotFoundSubstring", errors.New(`book "https://books.test/b/" not found: 404`), "book_not_found", false, true},
+		{"pageNotFoundSubstring", errors.New(`page "7" not found: 404`), "page_not_found", false, true},
+		{"exportUnavailable", errors.New("export unavailable: pdf"), "export_unavailable", false, true},
+		{"timeout", fmt.Errorf("request: %w", context.DeadlineExceeded), "timeout", true, true},
+		{"rateLimited", errors.New("http 429 from host"), "rate_limited", true, true},
+		{"upstreamError", errors.New("http 503 from host"), "upstream_error", true, true},
+		{"networkError", &net.DNSError{Err: "no such host", Name: "example.test", IsNotFound: true}, "network_error", true, true},
+		{"fileError", &os.PathError{Op: "open", Path: "/tmp/nope", Err: errors.New("permission denied")}, "file_error", false, true},
+		{"operationFailed", errors.New("something odd happened"), "operation_failed", false, false},
+	}
+}
+
+// TestClassifyAgentErrorTable pins one row per branch of classifyAgentError
+// (agent.go).
+func TestClassifyAgentErrorTable(t *testing.T) {
+	for _, tc := range classifyAgentErrorRows() {
+		t.Run(tc.name, func(t *testing.T) {
+			got := classifyAgentError(tc.err)
+			if got.Code != tc.code {
+				t.Errorf("Code = %q, want %q", got.Code, tc.code)
+			}
+			if got.Retryable != tc.retryable {
+				t.Errorf("Retryable = %v, want %v", got.Retryable, tc.retryable)
+			}
+			if tc.wantSuggestion && got.Suggestion == "" {
+				t.Errorf("Suggestion is empty, want one")
+			}
+		})
+	}
+}
+
+// TestClassifyAgentErrorMatchesSchema pins every code the WP-05 table
+// produces to the Retryable value currentAgentSchema() documents for that
+// code. The docdrift guards keep the schema honest about which codes exist;
+// this is the other half: emitted Retryable must agree with documented
+// Retryable, so an agent that retries on the documented value never retries
+// wrongly.
+func TestClassifyAgentErrorMatchesSchema(t *testing.T) {
+	documented := map[string]bool{}
+	for _, doc := range currentAgentSchema().ErrorCodes {
+		documented[doc.Code] = doc.Retryable
+	}
+	for _, tc := range classifyAgentErrorRows() {
+		t.Run(tc.name, func(t *testing.T) {
+			want, ok := documented[tc.code]
+			if !ok {
+				t.Fatalf("code %q is not documented in currentAgentSchema().ErrorCodes", tc.code)
+			}
+			got := classifyAgentError(tc.err)
+			if got.Retryable != want {
+				t.Errorf("code %q: emitted Retryable = %v, documented = %v", tc.code, got.Retryable, want)
+			}
+		})
+	}
+}
+
+// TestClassifyAgentErrorFromCobraErrors produces the cobra rows from real
+// cobra errors through executeWithFake: a bad command, a bad flag, and a
+// wrong argument count.
+func TestClassifyAgentErrorFromCobraErrors(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+		code string
+	}{
+		{"badCommand", []string{"not-a-command"}, "unknown_command"},
+		{"badFlag", []string{"books", "--bogus-flag"}, "invalid_arguments"},
+		{"wrongArgumentCount", []string{"toc"}, "invalid_arguments"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := executeWithFake(t, &fakeClient{}, tc.args...)
+			if err == nil {
+				t.Fatalf("expected an error from %v", tc.args)
+			}
+			got := classifyAgentError(err)
+			if got.Code != tc.code {
+				t.Errorf("Code = %q, want %q (err: %v)", got.Code, tc.code, err)
+			}
+			if got.Suggestion == "" {
+				t.Errorf("Suggestion is empty")
+			}
+		})
 	}
 }

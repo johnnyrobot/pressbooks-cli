@@ -173,8 +173,7 @@ func writeAgentError(w io.Writer, err error) error {
 }
 
 func classifyAgentError(err error) agentErrorPayload {
-	var inputErr *agentInputError
-	if errors.As(err, &inputErr) {
+	if inputErr, ok := errors.AsType[*agentInputError](err); ok {
 		return agentErrorPayload{Code: inputErr.Code, Message: inputErr.Message, Suggestion: inputErr.Suggestion}
 	}
 
@@ -184,6 +183,7 @@ func classifyAgentError(err error) agentErrorPayload {
 	switch {
 	case errors.Is(err, pressbooks.ErrBlocked):
 		payload.Code = "blocked_by_host"
+		payload.Retryable = true
 		payload.Suggestion = "This host is refusing this client right now, which can mean either a permanent block or temporary rate limiting from too many recent requests. Wait and retry before concluding the network is unavailable."
 	case errors.Is(err, pressbooks.ErrNoAPI):
 		payload.Code = "network_not_found"
@@ -222,13 +222,11 @@ func classifyAgentError(err error) agentErrorPayload {
 		payload.Retryable = true
 		payload.Suggestion = "Retry later."
 	default:
-		var netErr net.Error
-		var pathErr *os.PathError
-		if errors.As(err, &netErr) {
+		if _, ok := errors.AsType[net.Error](err); ok {
 			payload.Code = "network_error"
 			payload.Retryable = true
 			payload.Suggestion = "Check connectivity with doctor, then retry."
-		} else if errors.As(err, &pathErr) {
+		} else if _, ok := errors.AsType[*os.PathError](err); ok {
 			payload.Code = "file_error"
 			payload.Suggestion = "Use an explicit writable path with --output."
 		}
@@ -264,10 +262,7 @@ func agentWindow(total, offset, limit, defaultLimit, maxLimit int) (int, int, ag
 	if err != nil {
 		return 0, 0, agentMeta{}, err
 	}
-	start := offset
-	if start > total {
-		start = total
-	}
+	start := min(offset, total)
 	end := total
 	if limit > 0 && start+limit < end {
 		end = start + limit

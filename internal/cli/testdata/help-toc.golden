@@ -1,0 +1,16 @@
+List a book's extractable pages.
+
+Usage:
+  pressbooks-pp-cli toc BOOK [flags]
+
+Flags:
+      --flat         Print one line per extractable page (id, type, slug, title)
+  -h, --help         help for toc
+      --limit int    Agent page limit (default 20, maximum 100)
+      --offset int   Agent page offset
+
+Global Flags:
+      --agent              Use the compact, versioned agent JSON contract
+      --json               Output complete JSON
+      --no-cache           Ignore the cached catalog and fetch a fresh copy
+      --timeout duration   HTTP request timeout; for downloads this bounds the response headers, not the transfer (default 1m0s)

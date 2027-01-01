@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"sync"
 )
 
@@ -17,12 +18,7 @@ var ExportKinds = []string{"pdf", "print_pdf", "epub", "mobi", "xhtml", "htmlboo
 // this tool knows how to request, as opposed to an extracted-content kind
 // such as "text" or "json".
 func IsExportKind(kind string) bool {
-	for _, k := range ExportKinds {
-		if k == kind {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(ExportKinds, kind)
 }
 
 // ExportFormats reports which formats a book actually offers, probed

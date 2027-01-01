@@ -141,7 +141,7 @@ func (c *Client) do(ctx context.Context, method, rawURL, accept string) (*http.R
 	// overloaded shared backend can plausibly do (a 5xx while it's briefly
 	// down, then a 403 once whatever fronts it starts rate-limiting).
 	var forbidden int
-	for attempt := 0; attempt < MaxAttempts; attempt++ {
+	for attempt := range MaxAttempts {
 		wait := c.backoff * (1 << attempt)
 		req, err := http.NewRequestWithContext(ctx, method, rawURL, nil)
 		if err != nil {
@@ -172,7 +172,7 @@ func (c *Client) do(ctx context.Context, method, rawURL, accept string) (*http.R
 				if status == http.StatusForbidden {
 					return nil, fmt.Errorf("%s: %w", rawURL, ErrBlocked)
 				}
-				return nil, statusErrorFor(rawURL, status, body)
+				return nil, StatusError{URL: rawURL, Status: status, Body: strings.TrimSpace(string(body))}
 			}
 			if serverAsked {
 				wait = serverWait
@@ -222,17 +222,10 @@ func retryAfter(v string) (time.Duration, bool) {
 		return time.Duration(secs) * time.Second, true
 	}
 	if when, err := http.ParseTime(v); err == nil {
-		d := time.Until(when)
-		if d < 0 {
-			d = 0
-		}
+		d := max(time.Until(when), 0)
 		return d, true
 	}
 	return 0, false
-}
-
-func statusErrorFor(rawURL string, status int, body []byte) error {
-	return StatusError{URL: rawURL, Status: status, Body: strings.TrimSpace(string(body))}
 }
 
 // retryableStatus is true when the server asked us to slow down or broke.

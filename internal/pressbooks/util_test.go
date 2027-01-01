@@ -115,23 +115,3 @@ func TestParseBookRefRejectsUnusableInput(t *testing.T) {
 		}
 	}
 }
-
-func TestParsePageRef(t *testing.T) {
-	tests := []struct {
-		in       string
-		wantID   int
-		wantSlug string
-	}{
-		{"5", 5, ""},
-		{"chapter-1", 0, "chapter-1"},
-		{"chapter/chapter-1", 0, "chapter-1"},
-		{"front-matter/introduction", 0, "introduction"},
-		{"https://ecampusontario.pressbooks.pub/northern/chapter/chapter-1/", 0, "chapter-1"},
-	}
-	for _, tt := range tests {
-		gotID, gotSlug := ParsePageRef(tt.in)
-		if gotID != tt.wantID || gotSlug != tt.wantSlug {
-			t.Errorf("ParsePageRef(%q) = (%d, %q), want (%d, %q)", tt.in, gotID, gotSlug, tt.wantID, tt.wantSlug)
-		}
-	}
-}

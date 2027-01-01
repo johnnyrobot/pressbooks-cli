@@ -152,17 +152,17 @@ func TestDoctorProbesManyHostsConcurrently(t *testing.T) {
 		hosts = append(hosts, host)
 		args = append(args, "--host", host)
 	}
-	for i := 0; i < reachableCount; i++ {
+	for i := range reachableCount {
 		host := fmt.Sprintf("reachable%d.example.test", i)
 		fake.counts[host] = i + 1
 		addHost(host)
 	}
-	for i := 0; i < blockedCount; i++ {
+	for i := range blockedCount {
 		host := fmt.Sprintf("blocked%d.example.test", i)
 		fake.countErrs[host] = errBlockedForTest
 		addHost(host)
 	}
-	for i := 0; i < unreachableCount; i++ {
+	for i := range unreachableCount {
 		host := fmt.Sprintf("down%d.example.test", i)
 		fake.countErrs[host] = errors.New("dial tcp: connection refused")
 		addHost(host)
@@ -195,7 +195,7 @@ func TestDoctorProbesManyHostsConcurrently(t *testing.T) {
 		}
 		seen[s.Host] = true
 	}
-	for i := 0; i < reachableCount; i++ {
+	for i := range reachableCount {
 		if got.Data[i].Status != "reachable" {
 			t.Errorf("%s: status = %q, want reachable", got.Data[i].Host, got.Data[i].Status)
 		}
@@ -276,7 +276,7 @@ func TestDoctorSerializesProbesSharingABackend(t *testing.T) {
 	client := newDoctorConcurrencyTrackingClient()
 	var args []string
 	const sharedHosts = 6
-	for i := 0; i < sharedHosts; i++ {
+	for i := range sharedHosts {
 		args = append(args, "--host", fmt.Sprintf("shared%d.pressbooks.pub", i))
 	}
 	// An unrelated host, its own backend key, must still probe concurrently

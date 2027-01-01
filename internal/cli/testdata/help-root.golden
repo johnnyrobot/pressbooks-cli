@@ -1,0 +1,27 @@
+Search and extract open textbooks from Pressbooks networks.
+
+Usage:
+  pressbooks-pp-cli [command]
+
+Available Commands:
+  books       List one Pressbooks network's books.
+  completion  Generate the autocompletion script for the specified shell
+  doctor      Check network reachability right now.
+  download    Download a publisher export file or save extracted content to a file.
+  extract     Extract a page or an entire textbook as text, JSON, or HTML.
+  help        Help about any command
+  info        Get one book's metadata, license, page count and export formats.
+  networks    List the bundled Pressbooks networks.
+  schema      Describe the compact agent command contract.
+  search      Find books by title, subtitle or author (not chapter titles or book text)
+  toc         List a book's extractable pages.
+
+Flags:
+      --agent              Use the compact, versioned agent JSON contract
+  -h, --help               help for pressbooks-pp-cli
+      --json               Output complete JSON
+      --no-cache           Ignore the cached catalog and fetch a fresh copy
+      --timeout duration   HTTP request timeout; for downloads this bounds the response headers, not the transfer (default 1m0s)
+  -v, --version            version for pressbooks-pp-cli
+
+Use "pressbooks-pp-cli [command] --help" for more information about a command.

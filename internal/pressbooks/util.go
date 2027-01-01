@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"strconv"
 	"strings"
 )
 
@@ -79,7 +78,7 @@ func ParseBookRef(ref string) (BookRef, error) {
 	}
 
 	slug := ""
-	for _, segment := range strings.Split(strings.Trim(parsed.Path, "/"), "/") {
+	for segment := range strings.SplitSeq(strings.Trim(parsed.Path, "/"), "/") {
 		if segment == "" {
 			continue
 		}
@@ -104,30 +103,6 @@ func (r BookRef) APIBase() string { return r.URL + "wp-json/pressbooks/v2" }
 // ExportURL is the address of one publisher export format.
 func (r BookRef) ExportURL(kind string) string {
 	return r.URL + "open/download?type=" + url.QueryEscape(kind)
-}
-
-// ParsePageRef reads a page reference as either a numeric post id or a slug.
-// A zero id means the slug should be matched instead.
-func ParsePageRef(ref string) (int, string) {
-	raw := strings.TrimSpace(ref)
-	if raw == "" {
-		return 0, ""
-	}
-	if id, err := strconv.Atoi(raw); err == nil && id > 0 {
-		return id, ""
-	}
-	if strings.Contains(raw, "://") {
-		if parsed, err := url.Parse(raw); err == nil {
-			raw = parsed.Path
-		}
-	}
-	segments := strings.Split(strings.Trim(raw, "/"), "/")
-	for i := len(segments) - 1; i >= 0; i-- {
-		if segments[i] != "" {
-			return 0, strings.ToLower(segments[i])
-		}
-	}
-	return 0, ""
 }
 
 func (f *flexString) UnmarshalJSON(data []byte) error {

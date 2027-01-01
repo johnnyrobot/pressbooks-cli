@@ -1,0 +1,16 @@
+Find books by title, subtitle or author (not chapter titles or book text)
+
+Usage:
+  pressbooks-pp-cli search QUERY [flags]
+
+Flags:
+  -h, --help          help for search
+      --host string   Limit the search to one Pressbooks host instead of sweeping every bundled network
+      --limit int     Agent result limit (default 5, maximum 100)
+      --offset int    Agent result offset
+
+Global Flags:
+      --agent              Use the compact, versioned agent JSON contract
+      --json               Output complete JSON
+      --no-cache           Ignore the cached catalog and fetch a fresh copy
+      --timeout duration   HTTP request timeout; for downloads this bounds the response headers, not the transfer (default 1m0s)

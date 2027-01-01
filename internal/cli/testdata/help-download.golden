@@ -1,0 +1,17 @@
+Download a publisher export file or save extracted content to a file.
+
+Usage:
+  pressbooks-pp-cli download BOOK [flags]
+
+Flags:
+      --all             Extract every page for text/json/html (default true)
+  -h, --help            help for download
+      --kind string     Download kind: pdf, print_pdf, epub, mobi, xhtml, htmlbook, odt, wxr, text, json, html (default "pdf")
+  -o, --output string   Output file path
+      --page string     Page id or slug for extracted text/json/html
+
+Global Flags:
+      --agent              Use the compact, versioned agent JSON contract
+      --json               Output complete JSON
+      --no-cache           Ignore the cached catalog and fetch a fresh copy
+      --timeout duration   HTTP request timeout; for downloads this bounds the response headers, not the transfer (default 1m0s)

@@ -1,0 +1,14 @@
+Check network reachability right now.
+
+Usage:
+  pressbooks-pp-cli doctor [flags]
+
+Flags:
+  -h, --help               help for doctor
+      --host stringArray   Host to check; repeatable. Defaults to every bundled network.
+
+Global Flags:
+      --agent              Use the compact, versioned agent JSON contract
+      --json               Output complete JSON
+      --no-cache           Ignore the cached catalog and fetch a fresh copy
+      --timeout duration   HTTP request timeout; for downloads this bounds the response headers, not the transfer (default 1m0s)

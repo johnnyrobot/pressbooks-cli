@@ -323,10 +323,7 @@ func (c *Client) Catalog(ctx context.Context, host string, progress func(current
 	// mode impossible; totalPages itself is left uncapped so Complete() still
 	// reports the truncation honestly instead of passing off a partial
 	// network as whole.
-	crawlPages := totalPages
-	if crawlPages > maxCrawlPages {
-		crawlPages = maxCrawlPages
-	}
+	crawlPages := min(totalPages, maxCrawlPages)
 
 	out := Catalog{Host: host, TotalBooks: total, TotalPages: totalPages, SyncedAt: time.Now().UTC()}
 	if crawlPages == 0 {
@@ -354,7 +351,7 @@ func (c *Client) Catalog(ctx context.Context, host string, progress func(current
 	sem := make(chan struct{}, crawlConcurrency)
 	done := make(chan int, crawlPages)
 	pacer := &pageDispatchPacer{}
-	for i := 0; i < crawlPages; i++ {
+	for i := range crawlPages {
 		go func(index int) {
 			sem <- struct{}{}
 			defer func() { <-sem }()
@@ -399,7 +396,7 @@ func (c *Client) Catalog(ctx context.Context, host string, progress func(current
 	}
 
 	fetched := 0
-	for i := 0; i < crawlPages; i++ {
+	for range crawlPages {
 		<-done
 		fetched++
 		if progress != nil {
@@ -414,7 +411,7 @@ func (c *Client) Catalog(ctx context.Context, host string, progress func(current
 	// ordinary page error: without this check, a cancelled crawl that had
 	// already landed its first page would report success with no error at
 	// all.
-	for i := 0; i < crawlPages; i++ {
+	for i := range crawlPages {
 		if errs[i] != nil {
 			out.SyncedPages = i
 			if i == 0 {
