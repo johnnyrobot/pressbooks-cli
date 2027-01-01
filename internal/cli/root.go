@@ -44,13 +44,6 @@ type clientFactory func(time.Duration) pressbooksClient
 
 func Execute() error { return executeArgs(os.Args[1:], os.Stdout, os.Stderr) }
 
-func RootCmd() *cobra.Command {
-	root, _ := rootCmdWithClient(func(timeout time.Duration) pressbooksClient {
-		return pressbooks.New(timeout)
-	})
-	return root
-}
-
 func rootCmdWithClient(factory clientFactory) (*cobra.Command, *flags) {
 	f := &flags{clientFactory: factory}
 	root := &cobra.Command{

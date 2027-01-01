@@ -172,7 +172,7 @@ func (c *Client) do(ctx context.Context, method, rawURL, accept string) (*http.R
 				if status == http.StatusForbidden {
 					return nil, fmt.Errorf("%s: %w", rawURL, ErrBlocked)
 				}
-				return nil, statusErrorFor(rawURL, status, body)
+				return nil, StatusError{URL: rawURL, Status: status, Body: strings.TrimSpace(string(body))}
 			}
 			if serverAsked {
 				wait = serverWait
@@ -226,10 +226,6 @@ func retryAfter(v string) (time.Duration, bool) {
 		return d, true
 	}
 	return 0, false
-}
-
-func statusErrorFor(rawURL string, status int, body []byte) error {
-	return StatusError{URL: rawURL, Status: status, Body: strings.TrimSpace(string(body))}
 }
 
 // retryableStatus is true when the server asked us to slow down or broke.
